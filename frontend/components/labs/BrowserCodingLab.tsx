@@ -10,6 +10,8 @@ import {
 } from "../../lib/browser-sql";
 import {
   ApiDecodeError,
+  ApiError,
+  ApiTransportError,
   getLearnerProgress,
   getPythonLabSolution,
   saveLearnerAttempt,
@@ -100,6 +102,39 @@ interface LabRunResult {
 
 type ProgressFilter = "All" | "In progress" | "Done" | "New";
 type ResultMode = "sample" | "full" | null;
+type LabOperation = {
+  action: "sample" | "submit";
+  slug: string;
+  track: CodingLabTrack;
+  answer: string;
+  token: string | null;
+  userId: string | undefined;
+};
+
+function pysparkUnavailableResult(lab: CodingLab, error: unknown): LabRunResult | undefined {
+  if (lab.validationMode !== "pyspark" || !(
+    error instanceof ApiTransportError || error instanceof ApiDecodeError ||
+    (error instanceof ApiError && error.status >= 500)
+  )) return undefined;
+
+  return {
+    passed: null,
+    status: "unavailable",
+    message: "PySpark checking is temporarily unavailable. No result is available for this check. Keep your code and try again shortly."
+  };
+}
+
+function clearLabGradingMessage(message: string): string {
+  const suffix = [
+    "Not correct yet. Review the result details, fix the answer, and submit again.",
+    "Your query matched the tested datasets. Continue when you are ready; this is practice, not proof of independent mastery.",
+    "Correct. Passed full validation and edge-case checks. Use Next question when you are ready.",
+    "Correct. Passed full validation and edge-case checks.",
+    "Your query matched the two configured salary-ranking datasets. Use Next question when you are ready.",
+    "Your code matched this lab's configured example. Use Next question when you are ready."
+  ].find((grade) => message.endsWith(grade));
+  return suffix ? message.slice(0, -suffix.length).trimEnd() : message;
+}
 
 const PYTHON_SCOPE_LAB_SLUG = "python-foundry-03-deduplicate-event-ids";
 const PYTHON_SCOPE_CAMPAIGN = "python-scope-2026-10";
@@ -425,7 +460,10 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   const [showSolution, setShowSolution] = useState(false);
   const [result, setResult] = useState<LabRunResult | null>(null);
   const [resultMode, setResultMode] = useState<ResultMode>(null);
-  const [isRunning, setIsRunning] = useState(false);
+  const [runningAction, setRunningAction] = useState<LabOperation["action"] | null>(null);
+  const isRunning = runningAction !== null;
+  const operationRef = useRef<LabOperation | null>(null);
+  const dismissedResultsRef = useRef(new Set<string>());
   const [pythonPhase, setPythonPhase] = useState<{ slug: string; phase: PythonCheckPhase } | null>(null);
   const [pythonError, setPythonError] = useState<{ result: LabRunResult; presentation: PythonIntroError } | null>(null);
   const [entryCampaign, setEntryCampaign] = useState("");
@@ -461,12 +499,12 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   const [solutionError, setSolutionError] = useState("");
   const [persistenceReady, setPersistenceReady] = useState(false);
   const [authEpoch, setAuthEpoch] = useState(0);
-  const [remoteProgress, setRemoteProgress] = useState<Record<string, { latestResult?: unknown }>>({});
+  const [remoteProgress, setRemoteProgress] = useState<Record<string, { latestResult?: unknown; answer?: string; ownerId?: string }>>({});
   const draftRevisionRef = useRef<Record<string, number>>({});
   const draftSessionRef = useRef<CodingDraftSession | null>(null);
   const localDraftSnapshotRef = useRef<{ scope: string; answers: Record<string, string> } | null>(null);
   const [draftConflicts, setDraftConflicts] = useState<Record<string, CodingDraftConflict>>({});
-  const pendingAttemptRef = useRef<{ slug: string; answer: string; key: string } | null>(null);
+  const pendingAttemptRef = useRef<Record<string, { answer: string; key: string }>>({});
   const referenceLabels = getReferenceLabels(track);
 
   function clearSyncFeedback() {
@@ -478,6 +516,75 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   function currentEditorAnswer(slug: string) {
     return answersRef.current[slug] ?? labs.find((lab) => lab.slug === slug)?.starterCode;
   }
+
+  function operationAccountCurrent(operation: LabOperation) {
+    return getAuthToken() === operation.token && getCurrentUser()?.id === operation.userId;
+  }
+
+  function operationVisible(operation: LabOperation) {
+    return operationRef.current === operation && trackRef.current === operation.track &&
+      selectedSlugRef.current === operation.slug && currentEditorAnswer(operation.slug) === operation.answer &&
+      operationAccountCurrent(operation);
+  }
+
+  function invalidateLabOperation() {
+    operationRef.current = null;
+    setRunningAction(null);
+    setPythonPhase(null);
+    setPythonError(null);
+    setResult(null);
+    setResultMode(null);
+  }
+
+  function dismissSavedResult() {
+    dismissedResultsRef.current.add(`${getCurrentUser()?.id ?? "guest"}:${track}:${selectedLab.slug}`);
+  }
+
+  function restoreSavedResult() {
+    if (!draftsLoaded || !selectedLab || operationRef.current || result) return;
+    const key = `${getCurrentUser()?.id ?? "guest"}:${track}:${selectedLab.slug}`;
+    const remote = remoteProgress[selectedLab.slug];
+    // Unversioned local history still supplies progress, never a grade for new code.
+    if (!dismissedResultsRef.current.has(key) && remote?.latestResult &&
+        remote.ownerId === getCurrentUser()?.id && typeof remote.answer === "string" &&
+        remote.answer === currentEditorAnswer(selectedLab.slug)) {
+      setResult(remote.latestResult as LabRunResult);
+    }
+  }
+
+  function beginLabOperation(action: LabOperation["action"]) {
+    if (operationRef.current) return null;
+    dismissSavedResult();
+    const operation: LabOperation = {
+      action, slug: selectedLab.slug, track, answer,
+      token: getAuthToken(), userId: getCurrentUser()?.id
+    };
+    operationRef.current = operation;
+    setRunningAction(action);
+    setPythonError(null);
+    setWorkspaceMessage(clearLabGradingMessage);
+    return operation;
+  }
+
+  function finishLabOperation(operation: LabOperation) {
+    if (operationRef.current !== operation) return;
+    operationRef.current = null;
+    setPythonPhase(null);
+    setRunningAction(null);
+  }
+
+  function showOperationResult(operation: LabOperation, value: LabRunResult | null) {
+    if (operationVisible(operation)) setResult(value);
+  }
+
+  function showOperationMessage(operation: LabOperation, value: string) {
+    if (operationVisible(operation)) setWorkspaceMessage(value);
+  }
+
+  useEffect(() => {
+    invalidateLabOperation();
+    return () => { operationRef.current = null; };
+  }, [track]);
 
   function syncGuard(token: string, slug: string, code?: string, revision?: number) {
     const userId = getCurrentUser()?.id;
@@ -518,6 +625,9 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
     }
     const session = draftSessionRef.current;
     const next = session.reconcile(saved);
+    if (operationRef.current && (next[operationRef.current.slug] ?? labs.find((lab) => lab.slug === operationRef.current?.slug)?.starterCode) !== operationRef.current.answer) {
+      invalidateLabOperation();
+    }
     answersRef.current = next;
     setAnswers((current) => sameCodingAnswers(current, next) ? current : next);
     setDraftConflicts(session.conflicts);
@@ -560,7 +670,11 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   useEffect(() => {
-    const syncAuth = () => { clearSyncFeedback(); setAuthEpoch((value) => value + 1); };
+    const syncAuth = () => {
+      clearSyncFeedback();
+      if (operationRef.current && !operationAccountCurrent(operationRef.current)) invalidateLabOperation();
+      setAuthEpoch((value) => value + 1);
+    };
     window.addEventListener(AUTH_UPDATED_EVENT, syncAuth);
     window.addEventListener("storage", syncAuth);
     return () => {
@@ -698,7 +812,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
         const remoteBySlug = new Map(records.map((record) => [record.content_id, record]));
         const nextAnswers: Record<string, string> = {};
         const nextProgress: Record<string, CodingLabProgress> = {};
-        const nextRemote: Record<string, { latestResult?: unknown }> = {};
+        const nextRemote: Record<string, { latestResult?: unknown; answer?: string; ownerId?: string }> = {};
         const pendingSync: Array<{ slug: string; code: string; payload: LearnerDraftRequest }> = [];
 
         labs.forEach((lab) => {
@@ -731,7 +845,11 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
               ),
               lastResult: newestProgress?.lastResult ?? remoteItem?.lastResult ?? localItem?.lastResult
             };
-            nextRemote[lab.slug] = { latestResult: nextProgress[lab.slug].lastResult };
+            nextRemote[lab.slug] = {
+              latestResult: nextProgress[lab.slug].lastResult,
+              answer: nextProgress[lab.slug].lastResult === remote?.latest_result ? remote?.attempts[0]?.answer : undefined,
+              ownerId: authUser?.id
+            };
           }
 
           if (
@@ -769,11 +887,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }, [authEpoch, labs, track, loadRetryEpoch]);
 
   useEffect(() => {
-    if (!draftsLoaded || !selectedLab) return;
-    const remote = remoteProgress[selectedLab.slug];
-    if (remote?.latestResult && !result) {
-      setResult(remote.latestResult as LabRunResult);
-    }
+    restoreSavedResult();
   }, [draftsLoaded, remoteProgress, result, selectedLab]);
 
   useEffect(() => {
@@ -902,6 +1016,9 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   function editAnswer(code: string) {
+    dismissSavedResult();
+    invalidateLabOperation();
+    setWorkspaceMessage(clearLabGradingMessage);
     if (syncFeedback.operation === "draft-save") clearSyncFeedback();
     answersRef.current = { ...answersRef.current, [selectedLab.slug]: code };
     draftSessionRef.current?.edit(selectedLab.slug, code);
@@ -913,6 +1030,9 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   function useSavedDraft() {
+    dismissSavedResult();
+    invalidateLabOperation();
+    setWorkspaceMessage(clearLabGradingMessage);
     clearSyncFeedback();
     const previous = draftSessionRef.current?.conflicts[selectedLab.slug];
     const choice = chooseSavedCodingDraft(selectedLab.slug, previous, refreshSavedDrafts);
@@ -931,12 +1051,12 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   function getAttemptKey(slug: string, code: string): string {
-    const pending = pendingAttemptRef.current;
-    if (pending?.slug === slug && pending.answer === code) return pending.key;
+    const pending = pendingAttemptRef.current[slug];
+    if (pending?.answer === code) return pending.key;
     const key = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
       : `attempt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    pendingAttemptRef.current = { slug, answer: code, key };
+    pendingAttemptRef.current[slug] = { answer: code, key };
     return key;
   }
 
@@ -967,20 +1087,21 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   async function submitLab() {
-    if (!selectedLab) return;
+    if (!selectedLab || operationRef.current) return;
     const authToken = requireLoginForValidation("submit");
     if (!authToken) {
       return;
     }
+    const operation = beginLabOperation("submit");
+    if (!operation) return;
     let phase: PythonCheckPhase | undefined;
     const onPhase = isPythonIntro ? (next: PythonCheckPhase) => {
       phase = next;
-      setPythonPhase({ slug: selectedLab.slug, phase: next });
+      if (operationVisible(operation)) setPythonPhase({ slug: selectedLab.slug, phase: next });
     } : undefined;
 
     try {
-      setIsRunning(true);
-      setResult(null);
+      showOperationResult(operation, null);
       setResultMode("full");
       const nextResult =
         selectedLab.track === "sql"
@@ -990,7 +1111,10 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
             : selectedLab.validationMode === "pyspark"
               ? await runPysparkLab(selectedLab, answer, "hidden", authToken)
           : evaluateCodeReviewLab(selectedLab, answer);
-      setResult(nextResult);
+      showOperationResult(operation, nextResult);
+      // Navigation invalidates visible feedback, not an explicit A submission.
+      // Account changes must not write an A attempt into the new account's scope.
+      if (!operationAccountCurrent(operation)) return;
       // A checker/setup failure or query error is not an executed wrong result.
       if (selectedLab.practiceGuidance && nextResult.passed === null) return;
       let attemptSaveNotice = "";
@@ -1002,13 +1126,14 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
       );
       setProgressMap(nextProgressMap);
       if (authToken && persistenceReady) {
+        const attemptKey = getAttemptKey(selectedLab.slug, answer);
         try {
           const persisted = await saveLearnerAttempt(
             authToken,
             `coding_lab:${selectedLab.track}`,
             selectedLab.slug,
             {
-              idempotency_key: getAttemptKey(selectedLab.slug, answer),
+              idempotency_key: attemptKey,
               answer,
               passed: nextResult.passed,
               message: nextResult.message,
@@ -1016,21 +1141,23 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
               ai_feedback: null
             }
           );
+          if (!operationAccountCurrent(operation)) return;
           setProgressMap((current) => ({
             ...current,
             [selectedLab.slug]: codingProgressFromRemote(persisted.item)
           }));
           setRemoteProgress((current) => ({
             ...current,
-            [selectedLab.slug]: { latestResult: persisted.item.latest_result ?? undefined }
+            [selectedLab.slug]: { latestResult: persisted.item.latest_result ?? undefined, answer, ownerId: operation.userId }
           }));
-          pendingAttemptRef.current = null;
+          if (pendingAttemptRef.current[selectedLab.slug]?.key === attemptKey) delete pendingAttemptRef.current[selectedLab.slug];
           if (selectedLab.practiceGuidance) attemptSaveNotice = "Result saved to your account. ";
         } catch {
           if (selectedLab.practiceGuidance) attemptSaveNotice = "Result shown, but it could not be saved to your account. Please retry submit. ";
-          setWorkspaceMessage("Result shown, but it could not be saved to your account. Please retry submit.");
+          showOperationMessage(operation, "Result shown, but it could not be saved to your account. Please retry submit.");
         }
       }
+      if (!operationAccountCurrent(operation)) return;
       sendUsageEvent("coding_lab_submitted", {
         metadata: {
           lab_slug: selectedLab.slug,
@@ -1045,7 +1172,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
         passed: nextResult.passed
       });
       if (nextResult.passed) {
-        setWorkspaceMessage(
+        showOperationMessage(operation,
           selectedLab.practiceGuidance
             ? `${attemptSaveNotice}Your query matched the tested datasets. Continue when you are ready; this is practice, not proof of independent mastery.`
             : isSqlSalaryEntry(selectedLab)
@@ -1064,48 +1191,50 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
         });
         trackEvent("lab_completed", { lab: selectedLab.slug, track: selectedLab.track });
       } else if (nextResult.passed === false) {
-        setWorkspaceMessage(`${attemptSaveNotice}Not correct yet. Review the result details, fix the answer, and submit again.`);
+        showOperationMessage(operation, `${attemptSaveNotice}Not correct yet. Review the result details, fix the answer, and submit again.`);
       }
     } catch (error) {
-      const failedResult: LabRunResult = {
+      const failedResult: LabRunResult = pysparkUnavailableResult(selectedLab, error) ?? {
         passed: false,
         ...(selectedLab.track === "sql" && error instanceof BrowserSqlError ? { status: error.kind } : {}),
         message: error instanceof Error ? error.message : "Code execution failed."
       };
-      setResult(failedResult);
+      showOperationResult(operation, failedResult);
+      if (failedResult.status === "unavailable" && operationVisible(operation)) setWorkspaceMessage(clearLabGradingMessage);
       const presentation = pythonIntroError(selectedLab, answer, phase, error);
-      if (presentation) setPythonError({ result: failedResult, presentation });
+      if (presentation && operationVisible(operation)) setPythonError({ result: failedResult, presentation });
     } finally {
-      if (isPythonIntro) setPythonPhase(null);
-      setIsRunning(false);
+      finishLabOperation(operation);
     }
   }
 
   async function runSampleCheck() {
+    if (operationRef.current) return;
     const authToken = selectedLab.isFree ? getAuthToken() : requireLoginForValidation("run");
     if (authToken === false || isPremiumLocked) {
       return;
     }
+    const operation = beginLabOperation("sample");
+    if (!operation) return;
     sendUsageEvent("sample_run_started", { metadata: { content_id: selectedLab.slug, track } });
     let phase: PythonCheckPhase | undefined;
     const onPhase = isPythonIntro ? (next: PythonCheckPhase) => {
       phase = next;
-      setPythonPhase({ slug: selectedLab.slug, phase: next });
+      if (operationVisible(operation)) setPythonPhase({ slug: selectedLab.slug, phase: next });
     } : undefined;
 
     try {
-      setIsRunning(true);
-      setResult(null);
+      showOperationResult(operation, null);
       setResultMode("sample");
 
       if (selectedLab.track === "sql") {
         if (selectedLab.practiceGuidance) {
-          setResult(await checkGuidedSqlLab(selectedLab, answer, "sample"));
+          showOperationResult(operation, await checkGuidedSqlLab(selectedLab, answer, "sample"));
           return;
         }
         if (!selectedLab.expectedSql) {
           const table = await runReadOnlySql(selectedLab.tables, answer);
-          setResult({
+          showOperationResult(operation, {
             passed: null,
             message:
               "Query ran successfully on the visible sample data, but this lab does not yet have an expected result for comparison.",
@@ -1119,7 +1248,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
           answer,
           selectedLab.expectedSql
         );
-        setResult({
+        showOperationResult(operation, {
           passed: validation.passed,
           message: validation.passed
             ? isSqlSalaryEntry(selectedLab) ? sqlSalarySampleMessage() : "Sample check passed. Submit your answer to run hidden edge-case validation."
@@ -1141,13 +1270,13 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
       if (selectedLab.track === "python") {
         if (selectedLab.serverValidation === "python" && authToken) {
           const sampleResult = await runPythonLab(selectedLab, answer, [], "sample", authToken);
-          setResult(sampleResult);
+          showOperationResult(operation, sampleResult);
           return;
         }
 
         const sampleCase = selectedLab.testCases?.[0];
         if (!sampleCase) {
-          setResult({
+          showOperationResult(operation, {
             passed: null,
             message:
               "Sample check is unavailable for this lab. Submit the answer for full validation."
@@ -1155,7 +1284,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
           return;
         }
         const sampleResult = await runPythonLab(selectedLab, answer, [sampleCase], "sample", authToken, onPhase);
-        setResult({
+        showOperationResult(operation, {
           ...sampleResult,
           message: sampleResult.passed
             ? isPythonIntro
@@ -1168,12 +1297,12 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
 
       if (selectedLab.validationMode === "pyspark") {
         const sampleResult = await runPysparkLab(selectedLab, answer, "sample", authToken);
-        setResult(sampleResult);
+        showOperationResult(operation, sampleResult);
         return;
       }
 
       const trimmedAnswer = answer.trim();
-      setResult({
+      showOperationResult(operation, {
         passed: trimmedAnswer.length >= 80 ? null : false,
         message:
           trimmedAnswer.length >= 80
@@ -1181,18 +1310,18 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
             : "Add a concrete PySpark fix before submitting. Mention the API change and production trade-off."
       });
     } catch (error) {
-      const failedResult: LabRunResult = {
+      const failedResult: LabRunResult = pysparkUnavailableResult(selectedLab, error) ?? {
         passed: false,
         ...(selectedLab.track === "sql" && error instanceof BrowserSqlError ? { status: error.kind } : {}),
         message: error instanceof Error ? error.message : "The query could not run.",
         table: { columns: [], rows: [] }
       };
-      setResult(failedResult);
+      showOperationResult(operation, failedResult);
+      if (failedResult.status === "unavailable" && operationVisible(operation)) setWorkspaceMessage(clearLabGradingMessage);
       const presentation = pythonIntroError(selectedLab, answer, phase, error);
-      if (presentation) setPythonError({ result: failedResult, presentation });
+      if (presentation && operationVisible(operation)) setPythonError({ result: failedResult, presentation });
     } finally {
-      if (isPythonIntro) setPythonPhase(null);
-      setIsRunning(false);
+      finishLabOperation(operation);
     }
   }
 
@@ -1209,6 +1338,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   function switchLab(slug: string) {
+    invalidateLabOperation();
     if (draftsLoaded && !isLibraryMode) saveLocalDraft(selectedLab.slug, answer);
     const url = new URL(window.location.href);
     url.searchParams.set("lab", slug);
@@ -1234,6 +1364,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   function returnToLibrary() {
+    invalidateLabOperation();
     clearSyncFeedback();
     setIsLibraryMode(true);
     setHintCount(0);
@@ -1540,7 +1671,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
                     disabled={isRunning}
                     className={`rounded-full border border-amber-300/35 px-6 py-3 text-sm font-bold text-amber-100 transition hover:bg-amber-300/10 disabled:cursor-wait disabled:opacity-70 ${isPythonIntro ? "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-2)]" : ""}`}
                   >
-                    {isRunning ? isPythonIntro ? introRunningLabel : "Running sample..." : "Run sample"}
+                    {runningAction === "sample" ? isPythonIntro ? introRunningLabel : "Running sample..." : "Run sample"}
                   </button>
                   <button
                     type="button"
@@ -1548,7 +1679,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
                     disabled={isRunning || Boolean(draftConflict)}
                     className="rounded-full bg-amber-300 px-7 py-3 text-sm font-bold text-slate-950 transition hover:bg-amber-200 disabled:cursor-wait disabled:opacity-70"
                   >
-                    {isRunning ? isPythonIntro ? introRunningLabel : "Submitting..." : "Submit for completion"}
+                    {runningAction === "submit" ? isPythonIntro ? introRunningLabel : "Submitting..." : "Submit for completion"}
                   </button>
                   <button
                     type="button"
