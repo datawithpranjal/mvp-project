@@ -123,6 +123,11 @@ async function main(){
     s.requests[0].reject(new ApiError('Unavailable',503));await p;s.result=null;c.restoreSavedResult();assert.equal(s.result,null);
     c.editAnswer('new code');s.remoteProgress.a.answer='new code';c.restoreSavedResult();assert.equal(s.result,null);
   });
+  await check('attempt-idempotency-key-is-account-and-track-scoped',async()=>{
+    const f=fixture(),c=f.render(),s=f.state;const first=c.getAttemptKey('a','a edited');s.user={id:'other-user'};s.token='other-token';
+    const second=c.getAttemptKey('a','a edited');assert.notEqual(first,second);s.user={id:'owned-user'};s.token='owned-token';assert.equal(c.getAttemptKey('a','a edited'),first);
+    c.track='python';assert.notEqual(c.getAttemptKey('a','a edited'),first);
+  });
   await check('Python-pending-label-belongs-to-initiating-action',async()=>{const f=fixture(),c=f.render();c.isPythonIntro=true;f.state.phase={slug:'a',phase:'preparing'};const p=c.runSampleCheck();assert.deepEqual(JSON.parse(JSON.stringify(c.labels())),{sample:'Preparing Python...',submit:'Submit for completion'});f.state.requests[0].resolve(result(true));await p;});
   for(const action of ['runSampleCheck','submitLab']) await check(`Python/${action}/preparing-checking-and-stale-phase`,async()=>{
     const f=fixture(),c=f.render(),s=f.state;c.selectedLab.track='python';c.selectedLab.testCases=[{}];c.isPythonIntro=true;c.track='python';f.refs.trackRef.current='python';

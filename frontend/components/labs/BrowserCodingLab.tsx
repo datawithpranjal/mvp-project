@@ -1051,12 +1051,13 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   function getAttemptKey(slug: string, code: string): string {
-    const pending = pendingAttemptRef.current[slug];
+    const scopeKey = `${getCurrentUser()?.id ?? "guest"}:${track}:${slug}`;
+    const pending = pendingAttemptRef.current[scopeKey];
     if (pending?.answer === code) return pending.key;
     const key = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
       : `attempt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    pendingAttemptRef.current[slug] = { answer: code, key };
+    pendingAttemptRef.current[scopeKey] = { answer: code, key };
     return key;
   }
 
@@ -1127,6 +1128,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
       setProgressMap(nextProgressMap);
       if (authToken && persistenceReady) {
         const attemptKey = getAttemptKey(selectedLab.slug, answer);
+        const attemptScope = `${operation.userId ?? "guest"}:${operation.track}:${selectedLab.slug}`;
         try {
           const persisted = await saveLearnerAttempt(
             authToken,
@@ -1150,7 +1152,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
             ...current,
             [selectedLab.slug]: { latestResult: persisted.item.latest_result ?? undefined, answer, ownerId: operation.userId }
           }));
-          if (pendingAttemptRef.current[selectedLab.slug]?.key === attemptKey) delete pendingAttemptRef.current[selectedLab.slug];
+          if (pendingAttemptRef.current[attemptScope]?.key === attemptKey) delete pendingAttemptRef.current[attemptScope];
           if (selectedLab.practiceGuidance) attemptSaveNotice = "Result saved to your account. ";
         } catch {
           if (selectedLab.practiceGuidance) attemptSaveNotice = "Result shown, but it could not be saved to your account. Please retry submit. ";
