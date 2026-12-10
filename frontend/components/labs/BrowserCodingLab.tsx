@@ -463,6 +463,8 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   const [runningAction, setRunningAction] = useState<LabOperation["action"] | null>(null);
   const isRunning = runningAction !== null;
   const operationRef = useRef<LabOperation | null>(null);
+  const visibleResultOwnerRef = useRef<Pick<LabOperation, "slug" | "track" | "answer" | "userId"> | null>(null);
+  const feedbackUserIdRef = useRef(getCurrentUser()?.id);
   const dismissedResultsRef = useRef(new Set<string>());
   const [pythonPhase, setPythonPhase] = useState<{ slug: string; phase: PythonCheckPhase } | null>(null);
   const [pythonError, setPythonError] = useState<{ result: LabRunResult; presentation: PythonIntroError } | null>(null);
@@ -527,8 +529,27 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
       operationAccountCurrent(operation);
   }
 
+  function visibleFeedbackMatches(saved: Record<string, string> = answersRef.current) {
+    const owner = visibleResultOwnerRef.current;
+    return !owner || (owner.userId === getCurrentUser()?.id && owner.track === trackRef.current &&
+      owner.slug === selectedSlugRef.current && owner.answer ===
+        (saved[owner.slug] ?? labs.find((lab) => lab.slug === owner.slug)?.starterCode));
+  }
+
+  function clearStaleVisibleFeedback(saved: Record<string, string> = answersRef.current) {
+    const owner = visibleResultOwnerRef.current;
+    if (!owner || visibleFeedbackMatches(saved)) return;
+    visibleResultOwnerRef.current = null;
+    setResult(null);
+    setResultMode(null);
+    setPythonPhase(null);
+    setPythonError(null);
+    setWorkspaceMessage(owner.userId !== getCurrentUser()?.id ? "" : clearLabGradingMessage);
+  }
+
   function invalidateLabOperation() {
     operationRef.current = null;
+    visibleResultOwnerRef.current = null;
     setRunningAction(null);
     setPythonPhase(null);
     setPythonError(null);
@@ -548,6 +569,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
     if (!dismissedResultsRef.current.has(key) && remote?.latestResult &&
         remote.ownerId === getCurrentUser()?.id && typeof remote.answer === "string" &&
         remote.answer === currentEditorAnswer(selectedLab.slug)) {
+      visibleResultOwnerRef.current = { slug: selectedLab.slug, track, answer: remote.answer, userId: remote.ownerId };
       setResult(remote.latestResult as LabRunResult);
     }
   }
@@ -574,7 +596,11 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   function showOperationResult(operation: LabOperation, value: LabRunResult | null) {
-    if (operationVisible(operation)) setResult(value);
+    if (operationVisible(operation)) {
+      const { slug, track, answer, userId } = operation;
+      visibleResultOwnerRef.current = { slug, track, answer, userId };
+      setResult(value);
+    }
   }
 
   function showOperationMessage(operation: LabOperation, value: string) {
@@ -625,6 +651,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
     }
     const session = draftSessionRef.current;
     const next = session.reconcile(saved);
+    clearStaleVisibleFeedback(next);
     if (operationRef.current && (next[operationRef.current.slug] ?? labs.find((lab) => lab.slug === operationRef.current?.slug)?.starterCode) !== operationRef.current.answer) {
       invalidateLabOperation();
     }
@@ -672,7 +699,12 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   useEffect(() => {
     const syncAuth = () => {
       clearSyncFeedback();
-      if (operationRef.current && !operationAccountCurrent(operationRef.current)) invalidateLabOperation();
+      const userId = getCurrentUser()?.id;
+      if (feedbackUserIdRef.current !== userId) {
+        feedbackUserIdRef.current = userId;
+        invalidateLabOperation();
+        setWorkspaceMessage("");
+      } else if (operationRef.current && !operationAccountCurrent(operationRef.current)) invalidateLabOperation();
       setAuthEpoch((value) => value + 1);
     };
     window.addEventListener(AUTH_UPDATED_EVENT, syncAuth);
@@ -885,6 +917,10 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
       clearSyncFeedback();
     };
   }, [authEpoch, labs, track, loadRetryEpoch]);
+
+  useEffect(() => {
+    clearStaleVisibleFeedback();
+  }, [answers, authEpoch, selectedSlug, track]);
 
   useEffect(() => {
     restoreSavedResult();
@@ -1579,7 +1615,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
               </div>
               <button type="button" onClick={() => setMobileReferenceOpen(true)} className="rounded-full border border-teal-300/35 px-4 py-2 text-sm font-semibold text-teal-100 md:hidden">Open task & {referenceLabels.tab.toLowerCase()}</button>
             </div>
-            {workspaceMessage ? (
+            {workspaceMessage && visibleFeedbackMatches() ? (
               <p className="mt-3 text-sm font-semibold text-teal-100">{workspaceMessage}</p>
             ) : null}
             {draftConflict ? (
@@ -1704,7 +1740,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
             </div>
           </div>
 
-          {result ? <ResultPanel result={result} mode={resultMode} pythonIntro={isPythonIntro}
+          {result && visibleResultOwnerRef.current && visibleFeedbackMatches() ? <ResultPanel result={result} mode={resultMode} pythonIntro={isPythonIntro}
             pythonError={pythonError?.result === result ? pythonError.presentation : undefined}
             onSqlHelp={track === "sql" ? () => {
               if (sqlHelpRef.current) sqlHelpRef.current.open = true;

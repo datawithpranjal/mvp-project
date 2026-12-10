@@ -15,15 +15,20 @@ function find(predicate) {
   walk(ast); assert(found); return found;
 }
 const fn = name => find(n => ts.isFunctionDeclaration(n) && n.name?.text === name).getText(ast);
-const functions = ['pysparkUnavailableResult', 'clearLabGradingMessage', 'currentEditorAnswer', 'dismissSavedResult', 'restoreSavedResult', 'operationAccountCurrent', 'operationVisible', 'invalidateLabOperation', 'beginLabOperation', 'finishLabOperation', 'showOperationResult', 'showOperationMessage', 'getAttemptKey', 'requireLoginForValidation', 'runSampleCheck', 'submitLab', 'switchLab', 'editAnswer', 'returnToLibrary'];
+const functions = ['pysparkUnavailableResult', 'clearLabGradingMessage', 'currentEditorAnswer', 'dismissSavedResult', 'restoreSavedResult', 'operationAccountCurrent', 'operationVisible', 'invalidateLabOperation', 'beginLabOperation', 'finishLabOperation', 'showOperationResult', 'showOperationMessage', 'getAttemptKey', 'requireLoginForValidation', 'runSampleCheck', 'submitLab', 'switchLab', 'editAnswer', 'returnToLibrary', 'reconcileAnswers', 'clearStaleVisibleFeedback', 'visibleFeedbackMatches'].filter(name=>source.includes('function '+name+'('));
 const labels = {};
 for (const handler of ['runSampleCheck', 'submitLab']) {
   const button = find(n => ts.isJsxElement(n) && n.openingElement.tagName.getText(ast) === 'button' && n.openingElement.attributes.properties.some(a => a.name?.getText(ast) === 'onClick' && a.initializer?.getText(ast) === '{' + handler + '}'));
   labels[handler] = button.children.find(n => ts.isJsxExpression(n) && n.expression?.getText(ast).includes('runningAction')).expression.getText(ast);
 }
 // Label expressions contain quotes; compile directly rather than serializing them.
+const resultGate = find(n => ts.isConditionalExpression(n) && n.whenTrue.getText(ast).startsWith('<ResultPanel')).condition.getText(ast);
+const messageGate = find(n => ts.isConditionalExpression(n) && n.condition.getText(ast).startsWith('workspaceMessage')).condition.getText(ast);
 const introLabel = find(n => ts.isVariableDeclaration(n) && n.name.getText(ast) === 'introRunningLabel').initializer.getText(ast);
-const compiled = ts.transpileModule(functions.map(fn).join('\n') + `\nfunction labels(){const introRunningLabel=${introLabel};return {sample:${labels.runSampleCheck},submit:${labels.submitLab}}}`, {compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText;
+const syncAuthSource = find(n => ts.isVariableDeclaration(n) && n.name.getText(ast) === 'syncAuth').initializer.getText(ast);
+const draftExports = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,'lib/coding-draft-conflicts.ts'),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS}}).outputText,{exports:draftExports,Date,console});
+const compiled = ts.transpileModule(functions.map(fn).join('\n') + '\nfunction dispatchAuthChange(){return ('+syncAuthSource+')();}' + `\nfunction renderedResultAllowed(){return Boolean(${resultGate})}\nfunction renderedMessageAllowed(){return Boolean(${messageGate})}\nfunction labels(){const introRunningLabel=${introLabel};return {sample:${labels.runSampleCheck},submit:${labels.submitLab}}}`, {compilerOptions:{target:ts.ScriptTarget.ES2020}}).outputText;
 function deferred() { let resolve, reject; const promise = new Promise((a,b) => {resolve=a;reject=b;}); return {promise,resolve,reject}; }
 class ApiError extends Error {constructor(message,status){super(message);this.status=status;}}
 class ApiTransportError extends Error {}
@@ -31,13 +36,13 @@ class ApiDecodeError extends Error {constructor(message,status){super(message);t
 function fixture(member = true) {
   const labs = ['a','b'].map(slug => ({slug, track:'pyspark', validationMode:'pyspark', isFree:true, starterCode:slug+' starter'}));
   const state = {result:null,mode:null,action:null,message:'Account notice.',phase:null,user:member?{id:'owned-user'}:null,token:member?'owned-token':null,requests:[],local:[],remote:[],events:[],answers:{a:'a edited'},progress:{},remoteProgress:{}};
-  const refs = {dismissedResultsRef:{current:new Set()},operationRef:{current:null},selectedSlugRef:{current:'a'},trackRef:{current:'pyspark'},answersRef:{current:state.answers},pendingAttemptRef:{current:{}},draftSessionRef:{current:null}};
+  const refs = {feedbackUserIdRef:{current:member?'owned-user':undefined},visibleResultOwnerRef:{current:null},dismissedResultsRef:{current:new Set()},operationRef:{current:null},selectedSlugRef:{current:'a'},trackRef:{current:'pyspark'},answersRef:{current:state.answers},pendingAttemptRef:{current:{}},draftSessionRef:{current:null}};
   const update = (key,value) => {state[key] = typeof value === 'function' ? value(state[key]) : value;};
   function render(slug = refs.selectedSlugRef.current) {
     const lab = labs.find(x => x.slug === slug);
     const c = {...refs,labs,selectedLab:lab,answer:refs.answersRef.current[slug]??lab.starterCode,track:'pyspark',nextLab:labs.find(x=>x.slug!==slug),isPythonIntro:false,introRunningLabel:'Preparing Python...',isPremiumLocked:false,persistenceReady:true,draftsLoaded:true,isLibraryMode:false,draftConflict:null,authIntentKey:slug,
-      getAuthToken:()=>state.token,getCurrentUser:()=>state.user,
-      setRunningAction:v=>update('action',v),setResult:v=>update('result',v),setResultMode:v=>update('mode',v),setWorkspaceMessage:v=>update('message',v),setPythonPhase:v=>update('phase',v),setPythonError:()=>{},
+      getAuthToken:()=>state.token,getCurrentUser:()=>state.user,CodingDraftSession:draftExports.CodingDraftSession,sameCodingAnswers:draftExports.sameCodingAnswers,setAuthEpoch:v=>update('authEpoch',v),
+      setRunningAction:v=>update('action',v),setResult:v=>update('result',v),setResultMode:v=>update('mode',v),setWorkspaceMessage:v=>update('message',v),setPythonPhase:v=>update('phase',v),setPythonError:v=>update('pythonError',v),
       setAnswers:v=>update('answers',v),setProgressMap:v=>update('progress',v),setRemoteProgress:v=>update('remoteProgress',v),setSelectedSlug:v=>{refs.selectedSlugRef.current=v;},
       setSaveStatus:()=>{},setDraftConflicts:()=>{},clearSyncFeedback:()=>{},syncFeedback:{},saveLocalDraft:()=>{},setIsAuthOpen:()=>{state.authOpened=true;},rememberAuthIntent:()=>{},
       setIsLibraryMode:()=>{},setReferenceTab:()=>{},setMobileReferenceOpen:()=>{},setWorkspaceFocusNonce:()=>{},setHintCount:()=>{},setShowSolution:()=>{},setSolutionError:()=>{},
@@ -50,6 +55,7 @@ function fixture(member = true) {
     Object.defineProperty(c,'pythonPhase',{get:()=>state.phase});
     Object.defineProperty(c,'runningAction',{get:()=>state.action});
     Object.defineProperty(c,'result',{get:()=>state.result});
+    Object.defineProperty(c,'workspaceMessage',{get:()=>state.message});
     Object.defineProperty(c,'remoteProgress',{get:()=>state.remoteProgress});
     vm.createContext(c);vm.runInContext(compiled,c);return c;
   }
@@ -138,6 +144,45 @@ async function main(){
     c.switchLab('b');phaseCallback('preparing');assert.equal(s.phase,null);d.resolve(result(true));await p;assert.equal(s.result,null);
   });
   await check('grading-cleanup-preserves-account-warning-and-unmatched-context',async()=>{const c=fixture().render();const warning='Result shown, but it could not be saved to your account. Please retry submit.';assert.equal(c.clearLabGradingMessage(warning+' Correct. Passed full validation and edge-case checks.'),warning);assert.equal(c.clearLabGradingMessage('Unmatched context.'),'Unmatched context.');});
+  for(const passed of [true,false]) for(const destination of ['guest','other-account']) await check(`settled-${passed?'correct':'wrong'}-to-${destination}`,async()=>{
+    const f=fixture(),c=f.render(),s=f.state;c.reconcileAnswers({a:'a edited'});
+    const p=c.submitLab();s.requests[0].resolve(result(passed));await p;
+    assert.equal(f.refs.operationRef.current,null);assert.equal(s.result.passed,passed);
+    const progressBefore=JSON.stringify(s.progress),remoteBefore=JSON.stringify(s.remoteProgress);
+    s.user=destination==='guest'?null:{id:'other-owned-user'};s.token=destination==='guest'?null:'other-owned-token';
+    c.dispatchAuthChange();assert.equal(s.result,null,'Settled result must clear on actual owner change');assert.equal(s.mode,null);assert.equal(s.message,'');assert.equal(s.pythonError,null);
+    c.reconcileAnswers({a:destination==='guest'?'a guest starter':'a other-owned draft'});
+    assert.equal(f.refs.answersRef.current.a,destination==='guest'?'a guest starter':'a other-owned draft');
+    assert.equal(JSON.stringify(s.progress),progressBefore);assert.equal(JSON.stringify(s.remoteProgress),remoteBefore);assert.equal(s.local.length,1);assert.equal(s.remote.length,1);
+  });
+  for(const passed of [true,false]) for(const replacement of ['replacement draft','']) await check(`idle-${passed?'correct':'wrong'}-answer-replaced-${replacement?'text':'empty'}`,async()=>{
+    const f=fixture(),c=f.render(),s=f.state;c.reconcileAnswers({a:'a edited'});const p=c.submitLab();s.requests[0].resolve(result(passed));await p;
+    const progressBefore=JSON.stringify(s.progress);c.reconcileAnswers({a:replacement});
+    assert.equal(s.result,null,'Idle effective-answer change must clear settled result');assert.equal(s.mode,null);assert.equal(s.message,'');assert.equal(f.refs.answersRef.current.a,replacement);assert.equal(JSON.stringify(s.progress),progressBefore);
+  });
+  for(const passed of [true,false]) await check(`settled-${passed?'correct':'wrong'}-same-owner-answer-refresh-retains-feedback`,async()=>{
+    const f=fixture(),c=f.render(),s=f.state;c.reconcileAnswers({a:'a edited'});const p=c.submitLab();s.requests[0].resolve(result(passed));await p;const savedResult=s.result,savedMessage=s.message;
+    s.token='owned-refreshed-token';c.dispatchAuthChange();c.reconcileAnswers({a:'a edited'});
+    assert.equal(s.result,savedResult);assert.equal(s.message,savedMessage);assert.equal(s.mode,'full');
+  });
+  for(const passed of [true,false]) await check(`settled-${passed?'correct':'wrong'}-warning-stays-same-account-only`,async()=>{
+    const f=fixture(),c=f.render(),s=f.state;c.reconcileAnswers({a:'a edited'});c.selectedLab.practiceGuidance={};s.persistFail=true;
+    const p=c.submitLab();s.requests[0].resolve(result(passed));await p;
+    const warning='Result shown, but it could not be saved to your account. Please retry submit.';
+    c.reconcileAnswers({a:'idle new answer'});assert.equal(s.message,warning);assert.equal(s.result,null);
+    s.user=null;s.token=null;c.dispatchAuthChange();assert.equal(s.message,'');
+  });
+  await check('restored-matching-feedback-remains-owned-after-settlement',async()=>{
+    const f=fixture(),c=f.render(),s=f.state;c.reconcileAnswers({a:'a edited'});s.remoteProgress.a={latestResult:result(true),answer:'a edited',ownerId:'owned-user'};
+    c.restoreSavedResult();assert(c.renderedResultAllowed());const restored=s.result;s.token='owned-refreshed';c.dispatchAuthChange();c.reconcileAnswers({a:'a edited'});assert.equal(s.result,restored);
+    c.reconcileAnswers({a:''});assert.equal(s.result,null);assert(!c.renderedResultAllowed());
+  });
+  await check('render-gates-hide-settled-feedback-before-transition-effects',async()=>{
+    const f=fixture(),c=f.render(),s=f.state;c.reconcileAnswers({a:'a edited'});const p=c.submitLab();s.requests[0].resolve(result(true));await p;
+    assert(c.renderedResultAllowed());assert(c.renderedMessageAllowed());s.user={id:'other-owned-user'};s.token='other-owned-token';
+    assert(!c.renderedResultAllowed());assert(!c.renderedMessageAllowed());s.user={id:'owned-user'};s.token='owned-token';
+    f.refs.answersRef.current={a:'replacement before effect'};assert(!c.renderedResultAllowed());assert(!c.renderedMessageAllowed());
+  });
   console.log(JSON.stringify({pass:completed.length,cases:completed,method:'Actual AST-extracted candidate handlers, per-render closures, real shared refs; deferred synthetic validation/account boundaries. No real account/network writes.'},null,2));
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
