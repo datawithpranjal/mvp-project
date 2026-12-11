@@ -13,7 +13,7 @@ const compile = text => ts.transpileModule(text,{compilerOptions:{target:ts.Scri
 function ast(text) {
   const file = ts.createSourceFile('workspace.tsx',text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
   function find(test) { let found; function visit(n){if(!found&&test(n))found=n;ts.forEachChild(n,visit);}visit(file);assert(found,'Missing source node');return found; }
-  return {fn:name=>find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(file), variable:name=>find(n=>ts.isVariableDeclaration(n)&&n.name.getText(file)===name).initializer.getText(file)};
+  return {source:text,fn:name=>find(n=>ts.isFunctionDeclaration(n)&&n.name?.text===name).getText(file), variable:name=>find(n=>ts.isVariableDeclaration(n)&&n.name.getText(file)===name).initializer.getText(file)};
 }
 const parseBefore = ast(before), parseAfter = ast(after);
 const clean = x => JSON.parse(JSON.stringify(x));
@@ -59,7 +59,70 @@ async function parity(name,options,operation,verify) {
 }
 function expression(parser,name,scope){return vm.runInNewContext(parser.variable(name),scope);}
 function renderFunction(source,name,props){const env={exports:{},require:specifier=>specifier==='react/jsx-runtime'?require('react/jsx-runtime'):require(specifier)};vm.runInNewContext(compile([ast(source).fn('ResultTable'),ast(source).fn(name)].join('\n')),env);return renderToStaticMarkup(React.createElement(env[name],props));}
+function noticeView(source, values={}) {
+  const start=source.indexOf('  const feedbackReadyMessage =');
+  const end=source.indexOf('  const completionButtonDisabled =',start);
+  assert(start>=0&&end>start);
+  const scope={canRunPyspark:false,canRunSql:false,scenario:{scenarioType:'interview_explanation'},draftMessage:null,completionMessage:null,autoSaveStatus:'Saved to your account',...values};
+  vm.runInNewContext(compile(source.slice(start,end)+'\nresult={draft:displayedDraftMessage,completion:displayedCompletionMessage,notice:typeof currentSaveNotice!=="undefined"?currentSaveNotice:accountSaveWarning};'),scope);
+  return clean(scope.result);
+}
+async function saveNoticeChecks() {
+  const parentRef='35721aec57778bd21f7f4de9f1b183a8633449d2',parent=read(sourcePath,parentRef),rows=[],failures=[],parityRows=[];
+  const verify=(name,condition)=>{rows.push({name,pass:!!condition});if(!condition)failures.push(name);};
+  const flush=async()=>{for(let i=0;i<4;i++)await Promise.resolve();};
+  async function sequence(source,manual) {
+    const f=fixture(source,{historical:true,failedHistory:true}),c=f.context,stages=[],queue=[];
+    if(manual)await c.completeLab();
+    else {c.setCompletionMessage('Completed and saved to your account.');c.setDraftMessage('Correct. This scenario is completed.');c.setAutoSaveStatus('Saved to your account');}
+    c.saveLearnerDraft=(...args)=>{f.requests.push(['draft',...clean(args)]);return new Promise((resolve,reject)=>queue.push({resolve,reject}));};
+    const capture=name=>stages.push({name,autoSaveStatus:c.autoSaveStatus,draftMessage:c.draftMessage,completionMessage:c.completionMessage,view:noticeView(source,c),snapshot:f.snapshot()});
+    capture('matching prior completion acknowledgement');
+    async function save(name,success) {c.saveDraft();capture(name+' pending');const request=queue.shift();assert(request);if(success)request.resolve({});else request.reject(Error('Owned save failed'));await flush();capture(name+(success?' success':' failure'));}
+    await save('first draft save',true);
+    c.answer='Owned later draft; retain failed history';
+    await save('later draft save',false);
+    await save('retry one',false);
+    await save('retry two',true);
+    assert.equal(f.progress.getScenarioProgress(f.scenario.slug).attempts.length,1);
+    assert.equal(f.progress.getScenarioProgress(f.scenario.slug).attempts[0].passed,false);
+    assert(f.progress.getScenarioProgress(f.scenario.slug).completed);
+    return {stages,snapshot:f.snapshot()};
+  }
+  for(const manual of [false,true]) {
+    const old=await sequence(parent,manual),next=await sequence(after,manual),name=manual?'manual review':'legacy completion';
+    const oldBytes=JSON.stringify(old.snapshot),newBytes=JSON.stringify(next.snapshot);assert.equal(newBytes,oldBytes);
+    parityRows.push({name,bytes:Buffer.byteLength(newBytes),before_sha256:crypto.createHash('sha256').update(oldBytes).digest('hex'),after_sha256:crypto.createHash('sha256').update(newBytes).digest('hex'),identical:true,stages:next.stages});
+    for(const stage of next.stages) {
+      if(stage.name==='matching prior completion acknowledgement')verify(name+' current initial acknowledgement',!!stage.view.completion);
+      else if(stage.name.endsWith('pending')||stage.name.endsWith('failure')) {
+        verify(name+' '+stage.name+' suppresses stale draft success',stage.name==='first draft save pending'
+          ? stage.view.draft!=='Draft saved to your account.' : stage.view.draft===null);
+        verify(name+' '+stage.name+' suppresses stale completion success',stage.view.completion===null);
+        verify(name+' '+stage.name+' announces current status',stage.view.notice===stage.autoSaveStatus);
+      } else {
+        verify(name+' '+stage.name+' shows current draft acknowledgement',stage.view.draft==='Draft saved to your account.');
+        verify(name+' '+stage.name+' does not revive old completion acknowledgement',stage.view.completion===null);
+      }
+    }
+  }
+  for(const status of ['Saving to your account...','Account sync failed — retry save'])for(const warning of ['Owned unrelated warning. Keep this context.','AI evaluation could not run: Owned failure. Rubric feedback is shown instead.']) {
+    const v=noticeView(after,{autoSaveStatus:status,draftMessage:warning,completionMessage:'Owned completion context retained'});
+    verify(status+' preserves unrelated warning '+warning,v.draft===warning&&v.completion==='Owned completion context retained'&&v.notice===status);
+  }
+  for(const status of ['Saving to your account...','Account sync failed — retry save','Saved to your account']) {
+    const input={canRunPyspark:true,autoSaveStatus:status,draftMessage:'Draft saved to your account.',completionMessage:'Completed and saved to your account.'};
+    verify('PySpark notice parity '+status,JSON.stringify(noticeView(after,input))===JSON.stringify(noticeView(parent,input)));
+  }
+  const guestOld=fixture(parent,{guest:true}),guestNew=fixture(after,{guest:true});guestOld.context.saveDraft();guestNew.context.saveDraft();await flush();assert.equal(JSON.stringify(guestOld.snapshot()),JSON.stringify(guestNew.snapshot()));
+  verify('guest device save remains current',noticeView(after,guestNew.context).draft==='Draft saved on this device.');
+  for(const name of ['saveDraft','completeLab','checkAnswer','runSampleCheck','ScenarioPysparkResultPanel'])verify(name+' handler/panel bytes unchanged',ast(after).fn(name)===ast(parent).fn(name));
+  const report={parent:parentRef,candidateRef:candidateRef??'working tree',checks:rows,failures,parity:parityRows,guest_snapshot:guestNew.snapshot(),scope:'Focused actual display-expression and deferred actual Save draft sequence. Real progress/storage modules, owned synthetic account boundary. No broad accepted suite or production/provider work repeated.'};
+  const out=process.argv.find(x=>x.startsWith('--out='))?.slice(6);if(out)fs.writeFileSync(out,JSON.stringify(report,null,2)+'\n');
+  console.log(JSON.stringify({focused_checks:rows.length,failures:failures.length,byte_identical_sequences:parityRows.length,failed_checks:failures}));assert.equal(failures.length,0,'Current save-notice transition failures');
+}
 (async()=>{
+  if(process.argv.includes('--save-notices-only')) {await saveNoticeChecks();return;}
   for(const options of [{guest:true},{loading:true},{},{historical:true,failedHistory:true},{failSave:true}])await parity('manual '+JSON.stringify(options),options,async f=>{f.context.requestModelSolution();f.context.revealModelSolution();await f.context.completeLab();},f=>{const p=f.progress.getScenarioProgress(f.scenario.slug);assert(p.completed);assert.equal(p.attempts.length,options.failedHistory?1:0);if(options.failedHistory)assert.equal(p.attempts[0].passed,false);});
   await parity('failed review then explicit retry',{failSave:true},async f=>{await f.context.completeLab();f.option.failSave=false;await f.context.completeLab();},f=>assert.equal(f.requests.length,2));
   await parity('executable manual prohibition',{pyspark:true},f=>f.context.completeLab(),f=>assert(!f.progress.getScenarioProgress(f.scenario.slug).completed));
@@ -70,10 +133,10 @@ function renderFunction(source,name,props){const env={exports:{},require:specifi
   check('manual action says Mark reviewed',()=>assert.equal(expression(parseAfter,'completionButtonLabel',{completionStatus:'idle',scenarioCompleted:false}),'Mark reviewed'));
   check('legacy completed status does not invent provenance',()=>assert.equal(expression(parseAfter,'completionButtonLabel',{completionStatus:'saved',scenarioCompleted:true}),'Practice recorded'));
   check('failed account save offers review retry',()=>assert.equal(expression(parseAfter,'completionButtonLabel',{completionStatus:'error',scenarioCompleted:true}),'Retry saving review'));
-  for(const message of ['Correct. This scenario is completed.','Correct. This scenario is completed. Use Next scenario when you are ready.','Not correct yet. Review the feedback, adjust your answer, and submit again.'])check('advisory notice '+message,()=>assert.equal(expression(parseAfter,'displayedDraftMessage',{canRunPyspark:false,canRunSql:false,currentDraftMessage:message,feedbackReadyMessage:'Feedback ready. Review the suggestions.'}),'Feedback ready. Review the suggestions.'));
-  for(const message of ['Owned warning: account save failed.','Retry saving the previous attempt before submitting another answer.','AI evaluation could not run: Owned failure. Rubric feedback is shown instead.'])check('preserve unmatched warning '+message,()=>assert.equal(expression(parseAfter,'displayedDraftMessage',{canRunPyspark:false,canRunSql:false,currentDraftMessage:message}),message));
-  check('current sync warning remains explicit alongside advisory feedback',()=>assert.equal(expression(parseAfter,'accountSaveWarning',{canRunPyspark:false,autoSaveStatus:'Account sync failed — retry save'}),'Account sync failed — retry save'));
-  for(const completionMessage of ['Completed and saved to your account.','Review saved to your account.'])check('hide stale saved acknowledgement on current failure '+completionMessage,()=>assert.equal(expression(parseAfter,'displayedCompletionMessage',{accountSaveWarning:'Account sync failed — retry save',canRunPyspark:false,completionMessage}),null));
+  for(const message of ['Correct. This scenario is completed.','Correct. This scenario is completed. Use Next scenario when you are ready.','Not correct yet. Review the feedback, adjust your answer, and submit again.'])check('advisory notice '+message,()=>assert.equal(noticeView(after,{draftMessage:message}).draft,'Feedback ready. Review the suggestions.'));
+  for(const message of ['Owned warning: account save failed.','Retry saving the previous attempt before submitting another answer.','AI evaluation could not run: Owned failure. Rubric feedback is shown instead.'])check('preserve unmatched warning '+message,()=>assert.equal(noticeView(after,{draftMessage:message}).draft,message));
+  check('current sync warning remains explicit alongside advisory feedback',()=>assert.equal(noticeView(after,{autoSaveStatus:'Account sync failed — retry save'}).notice,'Account sync failed — retry save'));
+  for(const completionMessage of ['Completed and saved to your account.','Review saved to your account.'])check('hide stale saved acknowledgement on current failure '+completionMessage,()=>assert.equal(noticeView(after,{autoSaveStatus:'Account sync failed — retry save',completionMessage}).completion,null));
   check('PySpark presentation/handlers retained',()=>{for(const name of ['checkAnswer','runSampleCheck','ScenarioPysparkResultPanel','requestModelSolution','revealModelSolution','saveDraft'])assert.equal(parseAfter.fn(name),parseBefore.fn(name));});
   check('finite SQL matched/mismatch labels execute actual renderer',()=>{for(const passed of [true,false]){const html=renderFunction(after,'ScenarioSqlResultPanel',{result:{passed,message:'Owned error detail',actual:{columns:['value'],rows:[[1]]},expected:{columns:['value'],rows:[[1]]}}});assert(html.includes(passed?'Visible SQL sample matched':'Visible SQL sample did not match'));assert(html.includes('This result covers the supplied data only.'));assert(html.includes('Owned error detail'));}});
   const badge=read('frontend/components/practice-status-badge.tsx',candidateRef), exports={};vm.runInNewContext(compile(badge),{exports,require});

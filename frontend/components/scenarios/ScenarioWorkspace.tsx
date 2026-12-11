@@ -569,17 +569,33 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
       ? "Choice feedback ready. Review the configured answer and explanation."
       : "Feedback ready. Review the suggestions.";
   const currentDraftMessage = typeof draftMessage === "string" ? draftMessage : draftMessage?.sqlSample;
+  const currentSaveNotice = !canRunPyspark && (
+    autoSaveStatus.startsWith("Saving ") || autoSaveStatus.startsWith("Account sync failed")
+  ) ? autoSaveStatus : null;
+  const draftSaveAcknowledgement = currentDraftMessage === "Draft saved to your account." ||
+    currentDraftMessage === "Draft saved on this device.";
+  const currentDraftSaveAcknowledgement =
+    (currentDraftMessage === "Draft saved to your account." && autoSaveStatus === "Saved to your account") ||
+    (currentDraftMessage === "Draft saved on this device." && autoSaveStatus === "Saved on this device");
   // Translate only known presentation notices; retain all account/error context.
-  const displayedDraftMessage = !canRunPyspark && (
+  const displayedDraftMessage = !canRunPyspark && draftSaveAcknowledgement && !currentDraftSaveAcknowledgement
+    ? null : !canRunPyspark && (
     currentDraftMessage === "Correct. This scenario is completed." ||
     currentDraftMessage === "Correct. This scenario is completed. Use Next scenario when you are ready." ||
     (!canRunSql && currentDraftMessage === "Not correct yet. Review the feedback, adjust your answer, and submit again.")
   ) ? feedbackReadyMessage : currentDraftMessage;
-  const accountSaveWarning = !canRunPyspark && autoSaveStatus.startsWith("Account sync failed")
-    ? autoSaveStatus : null;
-  const displayedCompletionMessage = accountSaveWarning && (
-    completionMessage === "Completed and saved to your account." ||
-    completionMessage === "Review saved to your account."
+  const currentCompletionSaveAcknowledgement = !currentSaveNotice && autoSaveStatus === "Saved to your account" && (
+    (completionMessage === "Review saved to your account." && (
+      currentDraftMessage === "Review recorded." ||
+      currentDraftMessage === "Review recorded. Use Next scenario when you are ready."
+    )) ||
+    (completionMessage === "Completed and saved to your account." && (
+      currentDraftMessage === "Correct. This scenario is completed." ||
+      currentDraftMessage === "Correct. This scenario is completed. Use Next scenario when you are ready."
+    ))
+  );
+  const displayedCompletionMessage = !canRunPyspark && !currentCompletionSaveAcknowledgement && (
+    completionMessage === "Completed and saved to your account." || completionMessage === "Review saved to your account."
   ) ? null : canRunPyspark ? completionMessage
     : completionMessage === "Completed and saved to your account."
       ? "Practice saved to your account."
@@ -1571,7 +1587,7 @@ Impact: ${scenario.incident.impact}`
                 <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
                   <div aria-live="polite" className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
                     {displayedDraftMessage || autoSaveStatus}
-                    {accountSaveWarning && displayedDraftMessage ? <p role="status" className="mt-2 text-amber-100">{accountSaveWarning}</p> : null}
+                    {currentSaveNotice && displayedDraftMessage ? <p role="status" className="mt-2 text-amber-100">{currentSaveNotice}</p> : null}
                   </div>
                   <div
                     id={showFreeSqlJump ? "free-sql-sample-controls" : undefined}
