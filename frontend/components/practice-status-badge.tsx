@@ -18,12 +18,18 @@ export function getPracticeStatus(completed: boolean, inProgress: boolean): Prac
   return "new";
 }
 
-export function PracticeStatusBadge({ status }: { status: PracticeStatus }) {
+export function PracticeStatusBadge({
+  status,
+  labels
+}: {
+  status: PracticeStatus;
+  labels?: Partial<Record<PracticeStatus, string>>;
+}) {
   return (
     <span
       className={`rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] ${STATUS_STYLES[status]}`}
     >
-      {STATUS_LABELS[status]}
+      {labels?.[status] ?? STATUS_LABELS[status]}
     </span>
   );
 }

@@ -79,7 +79,7 @@ export default function RoadmapPage() {
               you need more repetition. The core is a recommendation, not an access limit.
             </p>
             <p className="mt-3 max-w-3xl text-sm leading-7 text-slate-400">
-              Progress comes from completed exercises. Completing this path records practice
+              Practice completions record saved exercise activity. Completing this path records practice
               evidence; it does not guarantee an interview or job outcome.
             </p>
           </div>
@@ -88,7 +88,7 @@ export default function RoadmapPage() {
             <div className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-100">
-                  Core progress
+                  Practice completions
                 </p>
                 <p className="mt-2 text-3xl font-semibold text-slate-50">
                   {completedCount}/{GOLD_CORE_ITEMS.length}
@@ -96,7 +96,7 @@ export default function RoadmapPage() {
                 <p className="mt-1 text-sm text-slate-300">
                   {inProgressCount > 0
                     ? `${inProgressCount} currently in progress`
-                    : "reviewed exercises completed"}
+                    : "practice completions recorded"}
                 </p>
               </div>
               <span className="text-lg font-semibold text-amber-200">
@@ -109,6 +109,9 @@ export default function RoadmapPage() {
                 style={{ width: `${completionPercent}%` }}
               />
             </div>
+            <p className="mt-4 text-sm leading-6 text-slate-300">
+              Completion may include self-marked reviews. Open an exercise’s result to see what was checked; this count is not a measure of validated skills.
+            </p>
             {nextItem ? (
               <Link
                 href={nextItem.href}
@@ -142,7 +145,7 @@ export default function RoadmapPage() {
           <RoadmapPrinciple
             number="03"
             title="Evidence for progress"
-            description="Stages complete from actual exercise results, never from a manual checkbox."
+            description="Exercise results and self-marked reviews contribute to the saved practice record."
           />
         </div>
       </section>
@@ -242,7 +245,7 @@ function StageCard({
           </span>
           {isDone ? (
             <span className="rounded-full bg-teal-300 px-3 py-1 text-xs font-semibold text-slate-950">
-              Completed from practice
+              Practice recorded
             </span>
           ) : isNext ? (
             <span className="rounded-full bg-amber-300 px-3 py-1 text-xs font-semibold text-slate-950">
@@ -324,7 +327,7 @@ function CoreExerciseCard({
       className="rounded-3xl border border-slate-800 bg-slate-950/35 p-4 transition hover:border-teal-300/35"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <PracticeStatusBadge status={status} />
+        <PracticeStatusBadge status={status} labels={{ done: "Practice recorded" }} />
         {item.isFree ? (
           <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-teal-100">Free</span>
         ) : (

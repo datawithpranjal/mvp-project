@@ -557,12 +557,35 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
   const scenarioStatus = getPracticeStatus(scenarioCompleted, scenarioInProgress);
   const completionButtonLabel =
     completionStatus === "saving"
-      ? "Saving..."
+      ? "Saving review..."
       : completionStatus === "error"
-        ? "Retry completion"
+        ? "Retry saving review"
         : scenarioCompleted
-          ? "Completed"
-          : "Mark complete";
+          ? "Practice recorded"
+          : "Mark reviewed";
+  const feedbackReadyMessage = canRunSql
+    ? "Visible SQL sample matched. This result covers the supplied data only."
+    : scenario.scenarioType === "mcq"
+      ? "Choice feedback ready. Review the configured answer and explanation."
+      : "Feedback ready. Review the suggestions.";
+  const currentDraftMessage = typeof draftMessage === "string" ? draftMessage : draftMessage?.sqlSample;
+  // Translate only known presentation notices; retain all account/error context.
+  const displayedDraftMessage = !canRunPyspark && (
+    currentDraftMessage === "Correct. This scenario is completed." ||
+    currentDraftMessage === "Correct. This scenario is completed. Use Next scenario when you are ready." ||
+    (!canRunSql && currentDraftMessage === "Not correct yet. Review the feedback, adjust your answer, and submit again.")
+  ) ? feedbackReadyMessage : currentDraftMessage;
+  const accountSaveWarning = !canRunPyspark && autoSaveStatus.startsWith("Account sync failed")
+    ? autoSaveStatus : null;
+  const displayedCompletionMessage = accountSaveWarning && (
+    completionMessage === "Completed and saved to your account." ||
+    completionMessage === "Review saved to your account."
+  ) ? null : canRunPyspark ? completionMessage
+    : completionMessage === "Completed and saved to your account."
+      ? "Practice saved to your account."
+      : completionMessage === "Completed on this device, but not saved to your account. Retry submit."
+        ? "Practice recorded on this device; account save failed. Retry submit."
+        : completionMessage;
   const completionButtonDisabled =
     canRunPyspark || completionStatus === "saving" || (scenarioCompleted && completionStatus !== "error");
   const completionButtonClass = scenarioCompleted && completionStatus !== "error"
@@ -1129,7 +1152,7 @@ Impact: ${scenario.incident.impact}`
     if (authToken && persistenceReady) {
       const draft = scenario.scenarioType === "mcq" ? selectedOptionId : answer;
       setCompletionStatus("saving");
-      setAutoSaveStatus("Saving completion to your account...");
+      setAutoSaveStatus("Saving review to your account...");
       try {
         const response = await saveLearnerDraft(authToken, "scenario", scenario.slug, {
           draft_answer: draft,
@@ -1141,12 +1164,12 @@ Impact: ${scenario.incident.impact}`
         const persistedProgress = scenarioProgressFromRemote(response.item);
         setProgress(summarizeScenarioProgress(persistedProgress, scenario.slug));
         setCompletionStatus("saved");
-        setCompletionMessage("Completed and saved to your account.");
+        setCompletionMessage("Review saved to your account.");
         setAutoSaveStatus("Saved to your account");
       } catch {
         setCompletionStatus("error");
         setCompletionMessage(
-          "Completed on this device, but not saved to your account. Retry completion."
+          "Review recorded on this device; account save failed. Retry saving review."
         );
         setAutoSaveStatus("Account sync failed — retry save");
         return;
@@ -1155,8 +1178,8 @@ Impact: ${scenario.incident.impact}`
       setCompletionStatus("saved");
       setCompletionMessage(
         authToken
-          ? "Completed on this device. Account sync will retry when loading finishes."
-          : "Completed on this device. Sign in to keep it across devices."
+          ? "Review recorded on this device. Account sync will retry when loading finishes."
+          : "Review recorded on this device. Sign in to keep it across devices."
       );
       setAutoSaveStatus("Saved on this device");
     }
@@ -1170,8 +1193,8 @@ Impact: ${scenario.incident.impact}`
     trackEvent("lab_completed", { scenario: scenario.slug });
     setDraftMessage(
       nextScenario
-        ? "Marked complete. Use Next scenario when you are ready."
-        : "Marked complete."
+        ? "Review recorded. Use Next scenario when you are ready."
+        : "Review recorded."
     );
   }
 
@@ -1216,7 +1239,7 @@ Impact: ${scenario.incident.impact}`
         <div className="flex flex-col justify-between gap-3 sm:gap-5 xl:flex-row xl:items-start">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <PracticeStatusBadge status={scenarioStatus} />
+              <PracticeStatusBadge status={scenarioStatus} labels={{ done: "Practice recorded" }} />
               <div className="hidden flex-wrap items-center gap-2 sm:flex">
                 <Badge>{formatDomain(scenario.domain)}</Badge>
                 <Badge>{formatDifficulty(scenario.difficulty)}</Badge>
@@ -1411,7 +1434,7 @@ Impact: ${scenario.incident.impact}`
                 >
                   Open task & data
                 </button>
-                <PracticeStatusBadge status={scenarioStatus} />
+                <PracticeStatusBadge status={scenarioStatus} labels={{ done: "Practice recorded" }} />
               </div>
               {scenario.slug === "wrong-group-by-grain-customer-revenue" ? (
                 <section aria-label="Free practice" className="rounded-2xl border border-teal-300/20 bg-teal-300/5 p-4">
@@ -1493,7 +1516,19 @@ Impact: ${scenario.incident.impact}`
                     {!evaluation && !modelSolutionVisible ? <p className="mt-2 text-sm leading-6 text-slate-400">Submit your attempt to receive feedback, or reveal the model solution after making an honest attempt.</p> : null}
                   </div>
                   {evaluationNotice ? <div role="status" className="rounded-2xl border border-amber-300/30 bg-amber-300/10 p-4 text-sm leading-6 text-amber-100">{evaluationNotice}</div> : null}
-                  {evaluation ? <EvaluationPanel result={evaluation} commonMistakes={scenario.commonMistakes} followUps={scenario.followUps} /> : null}
+                  {evaluation ? (
+                    <section aria-label={scenario.scenarioType === "mcq" ? "Configured-choice feedback" : "Explanation feedback — advisory"}>
+                      <h3 className="text-lg font-semibold text-slate-50">{scenario.scenarioType === "mcq" ? "Configured-choice feedback" : "Explanation feedback — advisory"}</h3>
+                      <p className="mb-4 mt-2 text-sm leading-6 text-slate-300">
+                        {scenario.scenarioType === "mcq"
+                          ? "This checks the configured options for this exercise only. Review the choice and explanation below."
+                          : evaluation.mode === "mock"
+                            ? "Checklist-based suggestions, not an executed answer check. Feedback ready. Review the suggestions."
+                            : "AI-generated suggestions, not an executed answer check. Feedback ready. Review the suggestions."}
+                      </p>
+                      <EvaluationPanel result={evaluation} commonMistakes={scenario.commonMistakes} followUps={scenario.followUps} />
+                    </section>
+                  ) : null}
                   <RubricBreakdown rubric={scenario.evaluationRubric} />
                   {scenario.productionChecklist?.length ? (
                     <div className="rounded-3xl border border-slate-800 bg-slate-950/35 p-5">
@@ -1524,7 +1559,8 @@ Impact: ${scenario.incident.impact}`
                         <button type="button" onClick={goToPreviousScenario} disabled={!previousScenario} className="rounded-full border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-200 disabled:cursor-not-allowed disabled:text-slate-600">← Previous</button>
                         <button type="button" onClick={goToNextScenario} disabled={!canGoToNextScenario} className={nextScenarioButtonClass}>Next scenario →</button>
                       </div>
-                      {completionMessage ? <p role="status" className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-semibold ${completionStatus === "error" ? "border-amber-300/30 bg-amber-300/10 text-amber-100" : "border-teal-300/20 bg-teal-300/10 text-teal-100"}`}>{completionMessage}</p> : null}
+                      {!canRunPyspark ? <p className="mt-3 text-sm leading-6 text-slate-300">This records your review. It does not validate your answer.</p> : null}
+                      {displayedCompletionMessage ? <p role="status" className={`mt-4 rounded-2xl border px-4 py-3 text-sm font-semibold ${completionStatus === "error" ? "border-amber-300/30 bg-amber-300/10 text-amber-100" : "border-teal-300/20 bg-teal-300/10 text-teal-100"}`}>{displayedCompletionMessage}</p> : null}
                       {!currentUser ? <button type="button" onClick={() => { trackEvent("signup_started", { source: "scenario_feedback" }); setIsAuthOpen(true); }} className="mt-4 text-sm font-semibold text-amber-200 underline decoration-amber-300/40 underline-offset-4">Sign up to keep progress across devices</button> : null}
                     </div>
                   ) : null}
@@ -1534,7 +1570,8 @@ Impact: ${scenario.incident.impact}`
               <div className="mt-6 border-t border-slate-800 pt-5">
                 <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
                   <div aria-live="polite" className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
-                    {(typeof draftMessage === "string" ? draftMessage : draftMessage?.sqlSample) || autoSaveStatus}
+                    {displayedDraftMessage || autoSaveStatus}
+                    {accountSaveWarning && displayedDraftMessage ? <p role="status" className="mt-2 text-amber-100">{accountSaveWarning}</p> : null}
                   </div>
                   <div
                     id={showFreeSqlJump ? "free-sql-sample-controls" : undefined}
@@ -1693,8 +1730,9 @@ function ScenarioSqlResultPanel({ result }: { result: BrowserSqlValidationResult
 	          result.passed ? "text-teal-100" : "text-amber-100"
         }`}
       >
-        {result.passed ? "Correct answer" : "Wrong answer"}
+        {result.passed ? "Visible SQL sample matched" : "Visible SQL sample did not match"}
       </p>
+      <p className="mt-2 text-sm leading-6 text-slate-300">This result covers the supplied data only.</p>
       <p className="mt-3 text-sm leading-6 text-slate-200">{result.message}</p>
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <ResultTable title="Your output" table={result.actual} />
