@@ -1,0 +1,6 @@
+delivery_id,status,event_at
+A,picked_up,19:12
+A,out_for_delivery,19:20
+A,delivered,19:42
+B,delivered,19:51
+A,delivered,19:42

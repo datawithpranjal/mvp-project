@@ -1,0 +1,4 @@
+hub,delivery_id,delivered_at,available_at
+A,A1,19:42,19:43
+A,A2,19:51,19:52
+A,,19:54,19:54

@@ -1,0 +1,178 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+
+import { focus, kits, labs, tracks, weeks } from "../../../lib/roadmap-2027";
+import { parseRoadmap2027State, ROADMAP_2027_KEY, roadmap2027Link, type Roadmap2027State } from "../../../lib/roadmap-2027-state";
+import styles from "./roadmap.module.css";
+
+const finalEvidence = [
+  "A runnable repository and one honest résumé bullet identifying this as a personal project.",
+  "A short incident walkthrough separating your team’s role at work from your own recovery demo.",
+  "A benchmark table and a replay test that would fail if a future update reached training data."
+];
+const pathNames = ["first-role", "support", "working-engineer"];
+
+export function RoadmapGuide() {
+  const [state, setState] = useState<Roadmap2027State>(() => parseRoadmap2027State(null));
+  const [saved, setSaved] = useState<"loading" | "device" | "visit">("loading");
+  const [search, setSearch] = useState("");
+  const [origin, setOrigin] = useState("https://datawithpranjal.com");
+  const [round, setRound] = useState(0);
+  const [choice, setChoice] = useState<number | null>(null);
+  const plan = useRef<HTMLElement>(null);
+  const detail = useRef<HTMLElement>(null);
+  const firstOption = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setSearch(window.location.search);
+    setOrigin(window.location.origin);
+    let loaded = parseRoadmap2027State(null);
+    let canRead = true;
+    try {
+      loaded = parseRoadmap2027State(window.localStorage.getItem(ROADMAP_2027_KEY));
+    } catch {
+      canRead = false;
+    }
+    const selectedPath = pathNames.indexOf(new URLSearchParams(window.location.search).get("path") ?? "");
+    if (selectedPath >= 0) loaded.track = selectedPath;
+    const linkedWeek = window.location.hash.match(/^#week-([1-8])$/);
+    if (linkedWeek) loaded.last[loaded.track] = Number(linkedWeek[1]) - 1;
+    setState(loaded);
+    try {
+      window.localStorage.setItem(ROADMAP_2027_KEY, JSON.stringify(loaded));
+      setSaved(canRead ? "device" : "visit");
+    } catch {
+      setSaved("visit");
+    }
+  }, []);
+
+  const track = state.track;
+  const week = state.last[track];
+  const current = weeks[week];
+  const tasks = (w: number) => [weeks[w][5], weeks[w][6], focus[track][w]];
+  const taskId = (w: number, task: number) => `${track}-${w}-${task}`;
+  const checked = (w: number, task: number) => state.done.includes(taskId(w, task));
+  const count = (w: number) => tasks(w).filter((_, task) => checked(w, task)).length;
+  const total = weeks.reduce((sum, _, w) => sum + count(w), 0);
+  const evidence = (w: number) => w === 7 ? finalEvidence[track] : weeks[w][7];
+  const guideLink = (w: number) => origin + roadmap2027Link(`/roadmap/2027?path=${pathNames[track]}#week-${w + 1}`, search);
+  const labLink = (w: number) => roadmap2027Link(`/labs/${labs[weeks[w][4]][2]}`, search);
+
+  function commit(next: Roadmap2027State) {
+    setState(next);
+    try {
+      window.localStorage.setItem(ROADMAP_2027_KEY, JSON.stringify(next));
+      setSaved("device");
+    } catch {
+      setSaved("visit");
+    }
+  }
+
+  function go(nextWeek: number) {
+    const last = [...state.last];
+    last[track] = nextWeek;
+    commit({ ...state, last });
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#week-${nextWeek + 1}`);
+    detail.current?.focus({ preventScroll: true });
+  }
+
+  function chooseTrack(nextTrack: number) {
+    commit({ ...state, track: nextTrack });
+    const url = new URL(window.location.href);
+    url.searchParams.set("path", pathNames[nextTrack]);
+    url.hash = `week-${state.last[nextTrack] + 1}`;
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+
+  function toggle(w: number, task: number) {
+    const id = taskId(w, task);
+    commit({ ...state, done: checked(w, task) ? state.done.filter(value => value !== id) : [...state.done, id] });
+  }
+
+  const correct = choice === (round ? 4 : 2);
+  const feedback = round
+    ? correct ? "Four deliveries happened before 8 PM. Dispatch still knew about only two. Report: 4; dispatch replay: 2."
+      : choice === 2 ? "Two were visible then. Now count every delivery in the delivered-at column."
+        : "D happened at 7:59 PM, even though the app saw it later. Count it in the revised report."
+    : correct ? "A and B were visible. C happened at 7:58 PM but appeared at 8:07 PM. Report: 3; dispatch replay: 2."
+      : choice === 3 ? "All three happened before 8 PM. Check when C first appeared in the app."
+        : "A and B were both visible before 8 PM. Check the final column again.";
+
+  return (
+    <main className={styles.page}>
+      <div className={styles.interactive}>
+        <section className={styles.hero}>
+          <p className={styles.eyebrow}>THE DATA FOUNDRY · 2027 GUIDE · NO ACCOUNT NEEDED</p>
+          <h1>One project.<br />Eight weeks of useful practice.</h1>
+          <p>Build a delivery pipeline you can explain, test and recover. Start locally with fictional CSVs, SQL and Python. Take longer when you need to; this is a practice plan, not an employment timeline.</p>
+          <button className={styles.primary} onClick={() => { plan.current?.focus(); plan.current?.scrollIntoView({ block: "start" }); }}>
+            {total ? `Resume week ${week + 1}` : "Choose my path"} ↓
+          </button>
+          <Link href="/roadmap">Looking for the 30-exercise Core Path? →</Link>
+        </section>
+
+        <section className={styles.challenge} aria-labelledby="challenge-question">
+          <div><p className={styles.eyebrow}>THE 8 PM CHALLENGE · FICTIONAL DATA</p>
+            <h2 id="challenge-question">{round ? "What changes after a late update?" : "What did dispatch know at 8 PM?"}</h2>
+            <p>{round ? "D arrived late. How many deliveries actually happened before 8 PM in the revised report?" : "Count deliveries visible in the app before 8 PM. All times are IST on the same evening."}</p>
+            <p className={styles.small}>Delivery time and first visibility answer different questions. Your answers here do not create a TDF result or attempt.</p>
+          </div>
+          <div>
+            <table><caption>Deliveries at one fictional hub · same day, IST</caption><thead><tr><th>Delivery</th><th>Delivered</th><th>Visible in app</th></tr></thead>
+              <tbody>{[["A", "7:42", "7:43"], ["B", "7:51", "7:52"], ["C", "7:58", "8:07"], ["D", "7:59", "8:15"]].slice(0, 3 + round).map(row => <tr key={row[0]}><td>{row[0]}</td><td>{row[1]} PM</td><td>{row[2]} PM</td></tr>)}</tbody>
+            </table>
+            <div className={styles.options} role="group" aria-labelledby="challenge-question">{(round ? [2, 3, 4] : [1, 2, 3]).map((n, i) => <button key={`${round}-${n}`} ref={i === 0 ? firstOption : undefined} aria-pressed={choice === n} onClick={() => setChoice(n)}>{n}</button>)}</div>
+            <div className={styles.feedback} role="status">{choice !== null && <><p><strong>{correct ? "Correct. " : "Try again. "}</strong>{feedback}</p>{correct && <button onClick={() => {
+              if (round) { plan.current?.focus(); plan.current?.scrollIntoView({ block: "start" }); }
+              else { setRound(1); setChoice(null); requestAnimationFrame(() => firstOption.current?.focus({ preventScroll: true })); }
+            }}>{round ? "Choose a practice path ↓" : "Try the late update →"}</button>}</>}</div>
+            <button className={styles.textButton} onClick={() => { setRound(0); setChoice(null); }}>Restart challenge</button>
+          </div>
+        </section>
+
+        <section className={styles.plan} ref={plan} tabIndex={-1} aria-labelledby="plan-title">
+          <p className={styles.eyebrow}>YOUR 8-WEEK PLAN · LOCAL PROJECT</p><h2 id="plan-title">Choose where you’re starting.</h2>
+          <div className={styles.tracks} role="group" aria-label="Choose your background">{tracks.map(([name], i) => <button key={name} aria-pressed={track === i} onClick={() => chooseTrack(i)}>{name}</button>)}</div>
+          <p>{tracks[track][1]}</p>
+          <div className={styles.saveNotice} role="status"><strong>{saved === "loading" ? "Checking browser storage…" : saved === "device" ? "Saved in this browser" : "This visit only"}</strong><span>{saved === "visit" ? "Browser storage is unavailable. Keep working in this visit; print your plan to keep a copy." : "Each path keeps its own checklist and last week on this device."} Your checkmarks are self-review, separate from TDF lab results and account history.</span></div>
+          <div className={styles.board}>
+            <aside className={styles.weekList} aria-label="Project weeks"><p aria-live="polite"><strong>{total} / 24 tasks checked</strong></p>
+              <nav aria-label="Choose a project week">{weeks.map((w, i) => <button key={w[1]} aria-current={week === i ? "step" : undefined} onClick={() => go(i)}><span>{String(i + 1).padStart(2, "0")}</span>{w[1]}<small>{count(i)}/3</small></button>)}</nav>
+              <label className={styles.mobileWeek}>Select a week<select value={week} onChange={event => go(Number(event.target.value))}>{weeks.map((w, i) => <option key={w[1]} value={i}>Week {i + 1} · {w[1]} ({count(i)}/3)</option>)}</select></label>
+            </aside>
+            <article className={styles.detail} id={`week-${week + 1}`} ref={detail} tabIndex={-1} aria-labelledby="week-title">
+              <p className={styles.eyebrow}>WEEK {week + 1} / {current[0]}</p><h3 id="week-title">{current[2]}</h3><p>{current[3]}</p>
+              {week === 0 && <div className={styles.firstAction}><strong>Start here: download tracking.csv and work locally.</strong><p>Use a local SQL editor or Python with SQLite. The optional lab below uses a different dataset; it does not run or validate this delivery project.</p><a className={styles.primary} href="/roadmap-2027/tracking.csv" download="tracking.csv">Download tracking.csv ↓</a></div>}
+              <h4>This week’s tasks</h4><div className={styles.tasks}>{tasks(week).map((task, i) => <label key={task}><input type="checkbox" checked={checked(week, i)} disabled={saved === "loading"} onChange={() => toggle(week, i)} /><span>{task}</span></label>)}</div>
+              {week === 0 && <aside className={styles.premiumPreview} aria-label="Optional Premium investigation">
+                <p>A new payment status appeared. Reported revenue fell 30%. Did customers pay less, or did our query miss payments?</p>
+                <Link href="/scenarios/revenue-drop-new-successful-status">Preview a Premium investigation →</Link>
+                <p>Optional. All eight weeks of this project remain free.</p>
+              </aside>}
+              <details key={`${track}-${week}`} className={styles.kit} open={week === 0}><summary>Download project files</summary><p>Fictional data. {kits[week][0]}</p><div className={styles.fileLinks}>{kits[week].slice(1).map(name => <a key={name} href={`/roadmap-2027/${name}`} download={name}>{name} ↓</a>)}</div></details>
+              <div className={styles.evidence}><strong>Bring to your interview</strong><p>{evidence(week)}</p></div>
+              <div className={styles.lab}><p className={styles.eyebrow}>{week === 0 ? "OPTIONAL WARM-UP" : "OPTIONAL RELATED PRACTICE"}</p><a href={labLink(week)}>{labs[current[4]][0]} →</a><p>{labs[current[4]][1]}. A separate existing lab, with its own inputs and finite feedback. Opening it or checking a task does not validate your project.</p></div>
+              <div className={styles.weekControls}><button disabled={week === 0} onClick={() => go(week - 1)}>← Previous week</button><button disabled={week === 7} onClick={() => go(week + 1)}>Next week →</button></div>
+            </article>
+          </div>
+          {total === 24 && <p role="status">All 24 tasks checked for your own review. Keep the evidence and revisit anything you cannot explain; this is not a TDF validation or certificate.</p>}
+          <div className={styles.footer}><button className={styles.primary} onClick={() => window.print()}>Print or save plan as PDF</button><Link href="/roadmap">Explore the 30-exercise Core Path →</Link></div>
+        </section>
+      </div>
+
+      <section className={styles.printPlan} aria-label="Printable selected plan">
+        <h1>Data Engineering Roadmap 2027</h1><p>The Data Foundry · {tracks[track][0]} · {total}/24 tasks checked · Self-review only</p>
+        <p>One fictional delivery project. Work locally with SQL/Python. Times are IST on the same day unless a file includes dates. Checkmarks do not validate skills, create TDF attempts or update account history.</p>
+        <p>Return to the native guide: <a href={guideLink(week)}>{guideLink(week)}</a>. Keep this PDF if browser storage is unavailable. File links download fictional CSVs; related labs use their own data.</p>
+        {weeks.map((w, i) => <article key={w[1]}><h2>Week {i + 1} — {w[2]}</h2><p>{w[3]}</p>
+          {i === 0 && <p><strong>First build action: download tracking.csv and work locally in SQL or Python/SQLite. The SQL lab is an optional warm-up.</strong></p>}
+          <ul>{tasks(i).map((task, j) => <li key={task}>{checked(i, j) ? "[✓]" : "[ ]"} {task}</li>)}</ul>
+          <p><strong>Fictional project kit:</strong> {kits[i][0]}</p><ul>{kits[i].slice(1).map(name => <li key={name}><a href={`${origin}/roadmap-2027/${name}`}>{name}</a> — {origin}/roadmap-2027/{name}</li>)}</ul>
+          <p><strong>Interview evidence:</strong> {evidence(i)}</p><p><a href={guideLink(i)}>Week {i + 1} guide and file instructions</a> · <a href={origin + labLink(i)}>Optional related practice: {labs[w[4]][0]}</a></p>
+        </article>)}
+      </section>
+    </main>
+  );
+}
