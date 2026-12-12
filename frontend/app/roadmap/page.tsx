@@ -64,6 +64,25 @@ export default function RoadmapPage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
+      <Link
+        href="/roadmap/2027"
+        aria-labelledby="roadmap-2027-title roadmap-2027-action"
+        aria-describedby="roadmap-2027-description"
+        className="panel group mb-6 flex flex-col gap-3 rounded-2xl border border-teal-300/30 p-4 transition hover:border-teal-300/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-500 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:p-6"
+      >
+        <div className="min-w-0">
+          <h2 id="roadmap-2027-title" className="text-lg font-semibold leading-snug text-slate-50 sm:text-xl">
+            2027 Data Engineering Roadmap
+          </h2>
+          <p id="roadmap-2027-description" className="mt-2 text-sm leading-5 text-slate-300">
+            Build a delivery pipeline in 8 weeks for free. Start with a five-row CSV in Week 1.
+          </p>
+        </div>
+        <span id="roadmap-2027-action" className="inline-flex items-center gap-2 self-start rounded-full bg-teal-300 px-4 py-2 text-sm font-semibold text-slate-950 group-hover:bg-teal-200 sm:shrink-0 sm:self-center">
+          Open 2027 roadmap <span aria-hidden="true">→</span>
+        </span>
+      </Link>
+
       <section className="panel overflow-hidden rounded-[2rem]">
         <div className="grid gap-8 p-7 sm:p-10 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
           <div>
