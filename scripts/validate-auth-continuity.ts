@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { getAuthToken, getCurrentUser, refreshCurrentUser, saveAuthSession } from "../frontend/lib/auth";
 import { BEFORE_AUTH_EVENT, beginGoogleLogin, clearAuthIntent, consumeAuthIntent, finishGoogleAttempt, getGoogleAttempt, rememberAuthIntent, safeReturnTo } from "../frontend/lib/auth-flow";
 import type { AuthSessionResponse } from "../frontend/lib/types";
+import { getScenarioProgress } from "../frontend/lib/progress";
 
 class MemoryStorage {
   values = new Map<string, string>();
@@ -72,7 +73,10 @@ async function main() {
   assert.equal(finishGoogleAttempt("test-state"), true);
   assert.equal(finishGoogleAttempt("test-state"), false, "OAuth callback was accepted twice");
 
-  for (const origin of ["https://datawithpranjal.com", "https://www.datawithpranjal.com"]) {
+  for (const origin of [
+    "https://datawithpranjal.com", "https://www.datawithpranjal.com",
+    "https://thedatafoundry.in", "https://www.thedatafoundry.in"
+  ]) {
     Object.defineProperty(window.location, "origin", { configurable: true, value: origin });
     let flushes = 0;
     const onFlush = () => { flushes += 1; };
@@ -93,7 +97,53 @@ async function main() {
     assert.equal(finishGoogleAttempt("test-origin-state"), true);
     events.removeEventListener(BEFORE_AUTH_EVENT, onFlush);
   }
-  console.log("Auth continuity passed: transient failures, invalid sessions, account-switch races, return paths, single-use actions, two-origin OAuth and draft flushing.");
+  const origins = [
+    "https://datawithpranjal.com", "https://www.datawithpranjal.com",
+    "https://thedatafoundry.in", "https://www.thedatafoundry.in"
+  ];
+  for (const origin of origins) {
+    for (const path of [
+      "/labs/sql?lab=free-one&utm_source=youtube&utm_content=video-123#editor",
+      "/scenarios/wrong-group-by-grain-customer-revenue?utm_campaign=legacy#review",
+      "/pricing?utm_source=youtube#unlock-premium"
+    ]) {
+      const target = new URL(safeReturnTo(path), origin);
+      assert.equal(target.origin, origin, "A legacy deep link changed the learner's origin");
+      assert.equal(target.pathname + target.search + target.hash, path, "A deep link lost its query or fragment");
+    }
+  }
+  for (const absolute of ["https://thedatafoundry.in/labs", "https://thedatafoundry.in.evil.example", "//thedatafoundry.in/labs"]) {
+    assert.equal(safeReturnTo(absolute), "/dashboard", "A trusted site name became an arbitrary auth redirect");
+  }
+
+  // Owned origin-separated storage model, exercising the real local readers.
+  // This documents why hosted continuity must keep old origins available; it
+  // does not claim real-browser migration or move tokens/drafts across origins.
+  const stores = origins.map(() => new MemoryStorage());
+  const guestKey = "data-engineering-scenario-playground-progress-v1:guest";
+  const snapshots: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    const raw = JSON.stringify({ legacy: { draftAnswer: `unsynced old-origin-${i}`, completed: false, attempts: [] } });
+    stores[i].setItem(guestKey, raw);
+    snapshots.push(raw);
+  }
+  function selectOrigin(index: number) {
+    Object.defineProperty(window.location, "origin", { configurable: true, value: origins[index] });
+    Object.defineProperty(window, "localStorage", { configurable: true, value: stores[index] });
+  }
+  for (const i of [2, 3]) {
+    selectOrigin(i);
+    assert.equal(getAuthToken(), null, "New origin inherited an old login");
+    assert.equal(getScenarioProgress("legacy").draftAnswer, "", "New origin claimed an old unsynced draft");
+    saveAuthSession(session("existing-customer", `synthetic-new-origin-${i}`));
+    assert.equal(getCurrentUser()?.id, "existing-customer");
+  }
+  for (const i of [0, 1]) {
+    selectOrigin(i);
+    assert.equal(getScenarioProgress("legacy").draftAnswer, `unsynced old-origin-${i}`);
+    assert.equal(stores[i].getItem(guestKey), snapshots[i], "Opening another origin rewrote old progress");
+  }
+  console.log("Auth continuity passed: transient failures, invalid sessions, account-switch races, return paths, single-use actions, four-origin OAuth/draft flushing,12 deep links and owned origin-separated storage. Hosted continuity remains unverified.");
 }
 
 void main().catch((error) => { console.error(error); process.exitCode = 1; });

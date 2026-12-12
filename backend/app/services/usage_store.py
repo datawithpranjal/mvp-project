@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.core.config import DEFAULT_POSTGRES_URL, get_settings
 from app.schemas.auth import AuthUserProfile
@@ -927,6 +928,24 @@ class UsageStore:
         cleaned = referrer.strip().lower()
         if not cleaned:
             return "direct"
+        # Classification only: these names do not grant CORS, login or access.
+        # Keep both sites internal during the additive domain transition, without
+        # treating a lookalike/suffix/userinfo URL as a TDF origin.
+        try:
+            parsed = urlsplit(cleaned if "://" in cleaned else f"https://{cleaned}")
+            if (
+                parsed.scheme in {"http", "https"}
+                and parsed.hostname in {
+                    "datawithpranjal.com", "www.datawithpranjal.com",
+                    "thedatafoundry.in", "www.thedatafoundry.in",
+                }
+                and parsed.username is None and parsed.password is None
+                and parsed.port in {None, 443 if parsed.scheme == "https" else 80}
+                and not any(char in cleaned for char in ("\\", "\n", "\r", "\t"))
+            ):
+                return "internal"
+        except ValueError:
+            pass
         for prefix in ("https://", "http://"):
             if cleaned.startswith(prefix):
                 cleaned = cleaned[len(prefix):]
@@ -941,8 +960,6 @@ class UsageStore:
             return "linkedin"
         if "instagram." in domain:
             return "instagram"
-        if "datawithpranjal.com" in domain:
-            return "internal"
         return domain[:80]
 
     @staticmethod

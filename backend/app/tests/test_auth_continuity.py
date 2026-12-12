@@ -169,12 +169,18 @@ def test_google_unavailable_does_not_disable_email(service):
         assert response.status_code == 200
 
 
-@pytest.mark.parametrize("origin", ["https://datawithpranjal.com", "https://www.datawithpranjal.com"])
+@pytest.mark.parametrize("origin", [
+    "https://datawithpranjal.com", "https://www.datawithpranjal.com",
+    "https://thedatafoundry.in", "https://www.thedatafoundry.in",
+])
 @pytest.mark.parametrize("outcome", ["success", "cancel", "missing_code", "provider_error", "missing_cookie"])
 def test_google_returns_success_and_failures_to_original_trusted_origin(service, monkeypatch, origin, outcome):
     configure_google(service)
     service.frontend_base_url = "https://datawithpranjal.com"
-    service.google_frontend_origins = {"https://www.datawithpranjal.com"}
+    service.google_frontend_origins = {
+        "https://www.datawithpranjal.com", "https://thedatafoundry.in",
+        "https://www.thedatafoundry.in",
+    }
     calls = []
 
     def google_profile(code):
@@ -225,8 +231,28 @@ def test_google_returns_success_and_failures_to_original_trusted_origin(service,
     "https://www.datawithpranjal.com\\@evil.example", "https://www.datawithpranjal.com\nevil",
     "http://www.datawithpranjal.com", "//www.datawithpranjal.com", "https://*.vercel.app",
     "https://%77ww.datawithpranjal.com", "https://unapproved-preview.vercel.app", "",
+    "https://thedatafoundry.in.evil.example", "https://thedatafoundry.in@evil.example",
+    "http://thedatafoundry.in", "https://www.thedatafoundry.in:444",
+    "https://www.thedatafoundry.in/path", "https://*.thedatafoundry.in",
+    "https://%74hedatafoundry.in", "https://thedatafoundry.in\\@evil.example",
 ])
 def test_google_rejects_untrusted_or_malformed_origins_before_navigation(service, origin):
+    configure_google(service)
+    service.frontend_base_url = "https://datawithpranjal.com"
+    service.google_frontend_origins = {
+        "https://www.datawithpranjal.com", "https://thedatafoundry.in",
+        "https://www.thedatafoundry.in",
+    }
+    client = TestClient(app)
+    for endpoint in ["start-url", "start"]:
+        result = client.get(f"/api/v1/auth/google/{endpoint}", params={"frontend_origin": origin}, follow_redirects=False)
+        assert result.status_code == 400
+        assert "location" not in result.headers
+        assert "set-cookie" not in result.headers
+
+
+@pytest.mark.parametrize("origin", ["https://thedatafoundry.in", "https://www.thedatafoundry.in"])
+def test_new_domain_google_requires_explicit_configuration(service, origin):
     configure_google(service)
     service.frontend_base_url = "https://datawithpranjal.com"
     service.google_frontend_origins = {"https://www.datawithpranjal.com"}
@@ -236,6 +262,7 @@ def test_google_rejects_untrusted_or_malformed_origins_before_navigation(service
         assert result.status_code == 400
         assert "location" not in result.headers
         assert "set-cookie" not in result.headers
+    assert not service._memory_users
 
 
 def signed_test_state(service, payload):
