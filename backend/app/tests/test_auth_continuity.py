@@ -171,7 +171,7 @@ def test_google_unavailable_does_not_disable_email(service):
 
 @pytest.mark.parametrize("origin", [
     "https://datawithpranjal.com", "https://www.datawithpranjal.com",
-    "https://thedatafoundry.in", "https://www.thedatafoundry.in",
+    "https://thedatafoundry.in",
 ])
 @pytest.mark.parametrize("outcome", ["success", "cancel", "missing_code", "provider_error", "missing_cookie"])
 def test_google_returns_success_and_failures_to_original_trusted_origin(service, monkeypatch, origin, outcome):
@@ -179,7 +179,6 @@ def test_google_returns_success_and_failures_to_original_trusted_origin(service,
     service.frontend_base_url = "https://datawithpranjal.com"
     service.google_frontend_origins = {
         "https://www.datawithpranjal.com", "https://thedatafoundry.in",
-        "https://www.thedatafoundry.in",
     }
     calls = []
 
@@ -231,6 +230,7 @@ def test_google_returns_success_and_failures_to_original_trusted_origin(service,
     "https://www.datawithpranjal.com\\@evil.example", "https://www.datawithpranjal.com\nevil",
     "http://www.datawithpranjal.com", "//www.datawithpranjal.com", "https://*.vercel.app",
     "https://%77ww.datawithpranjal.com", "https://unapproved-preview.vercel.app", "",
+    "https://www.thedatafoundry.in",  # Redirect-only alias, not an app/login origin.
     "https://thedatafoundry.in.evil.example", "https://thedatafoundry.in@evil.example",
     "http://thedatafoundry.in", "https://www.thedatafoundry.in:444",
     "https://www.thedatafoundry.in/path", "https://*.thedatafoundry.in",
@@ -241,7 +241,6 @@ def test_google_rejects_untrusted_or_malformed_origins_before_navigation(service
     service.frontend_base_url = "https://datawithpranjal.com"
     service.google_frontend_origins = {
         "https://www.datawithpranjal.com", "https://thedatafoundry.in",
-        "https://www.thedatafoundry.in",
     }
     client = TestClient(app)
     for endpoint in ["start-url", "start"]:

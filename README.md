@@ -309,8 +309,10 @@ Roll out the **backend before the frontend**: the old frontend works with the ne
 
 #### Additive domain compatibility: thedatafoundry.in (preparation only)
 
-The proposed frontend origins are `https://thedatafoundry.in` and
-`https://www.thedatafoundry.in`. Keep `https://datawithpranjal.com`, its `www`
+The only new serving origin is `https://thedatafoundry.in`.
+`https://www.thedatafoundry.in` is a redirect-only alias: the provider owner
+confirmed Vercel307 to the bare host. Do not add that alias to OAuth or CORS.
+Keep `https://datawithpranjal.com`, its `www`
 origin, and the existing API live. This candidate does not change DNS, hosting,
 provider configuration, CORS/OAuth defaults, cookies, customer data, authentication
 or payment validation. It introduces no host redirects. The sitemap and robots
@@ -319,22 +321,27 @@ requires a separate decision after continuity is verified.
 
 **Provider prerequisites, owned separately from this code:**
 
-- Attach both new frontend names to the intended existing frontend deployment and
-  verify DNS/TLS and full-path serving on each. Serve old origins in place during
-  the continuity window. Do not force old sessions, callbacks or unsynced drafts
-  to a different origin, and do not create reciprocal new→old→new redirects.
+- Verify the new apex serves the intended existing frontend deployment with valid
+  DNS/TLS and full-path/query behavior. Verify the new `www` alias only redirects
+  to that apex and retains path/query; it is not an application/login origin.
+  Serve both old origins in place during the continuity window. Do not force old
+  sessions, callbacks or unsynced drafts to a different origin, and do not create
+  reciprocal new→old→new redirects.
 - Keep the frontend's existing verified `NEXT_PUBLIC_API_BASE_URL` pointing to
-  the same API (the existing public API is `https://api.datawithpranjal.com`). Do
+  the same API (the documented legacy API is `https://api.datawithpranjal.com`). Do
   not create a new API, database, user namespace, session secret or storage key for
   this move. Actual deployed configuration must be verified by the provider owner.
-- Before admitting traffic, verify the backend's explicit CORS list covers all
-  four approved HTTPS frontend origins. Keep existing verified origins; do not
+- Before admitting traffic, verify the backend's explicit CORS list covers the
+  three approved serving origins. Keep existing verified origins; do not
   replace them with a wildcard or broaden a regex. The proposed list is
-  `https://datawithpranjal.com,https://www.datawithpranjal.com,https://thedatafoundry.in,https://www.thedatafoundry.in`.
-  This document does not apply that configuration.
+  `https://datawithpranjal.com,https://www.datawithpranjal.com,https://thedatafoundry.in`.
+  Exclude redirect-only `https://www.thedatafoundry.in`. This document does not
+  apply that configuration.
 - Keep `FRONTEND_BASE_URL=https://datawithpranjal.com` during the compatibility
-  stage. A separately authorized backend configuration would add the new exact
-  origins alongside the old `www` origin in `GOOGLE_OAUTH_FRONTEND_ORIGINS`.
+  stage. A separately authorized backend configuration would add only the new
+  apex alongside the old `www` origin in `GOOGLE_OAUTH_FRONTEND_ORIGINS`:
+  `https://www.datawithpranjal.com,https://thedatafoundry.in`.
+  The redirect-only new `www` alias is excluded.
   New hosts remain rejected until explicitly configured. Do not change the
   existing API's Google callback URI/client/state secret, relax signed-state or
   browser-cookie checks, or copy a login attempt/token between origins. Verify
@@ -353,8 +360,9 @@ same backend/database and verified purchase email remain in use. A fresh sign-in
 on a new origin is separate from an old origin's browser session.
 
 Local storage, session storage, pending OAuth state, guest drafts, browser-only
-attempts and unsynced work do **not** automatically move between these origins,
-including apex versus `www`. Keep an explicit route back to the original host
+attempts and unsynced work do **not** automatically move between serving origins,
+including the two old apex/`www` origins. The new redirect-only `www` alias does
+not serve an app session. Keep an explicit route back to the original host
 available. Finish/save work there before voluntarily opening the new site; do not
 clear storage, force logout, export bearer tokens, expose local state in URLs or
 introduce an iframe/postMessage bridge. Cloud progress is a separate existing
@@ -362,7 +370,8 @@ capability, not a guarantee that every local draft was uploaded. The frozen
 OPS055 guide candidate is outside this domain slice.
 
 **Release controls and rollback:** the provider owner must record HTTPS/path/query
-results on all four origins plus the existing API, exact deployed source, CORS
+results on the three serving origins, redirect-only alias and existing API,
+exact deployed source, CORS
 preflight allow/reject results, sign-in success/cancel/error returning to its
 initiating origin, an owned account/access check, and appropriate checkout checks
 under separate authorization. Include old-host draft/reload and unsynced-work
@@ -371,7 +380,8 @@ Until those pass, retain the existing public links and canonical domain. If a ne
 host fails, stop its rollout/announcements and restore its prior provider routing
 under the owner's recorded rollback; keep the old frontend/API/configuration and
 all origin-local data intact. No reverse redirect or customer reset. The small
-code change here is only exact-host internal-referrer classification; a normal
+code change here is only exact-host internal-referrer classification, including
+new `www` referrals as internal without granting it app-origin trust; a normal
 reviewed revert can restore that classifier without touching users or routing.
 
 Local release checks:

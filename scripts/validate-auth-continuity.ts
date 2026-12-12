@@ -75,7 +75,7 @@ async function main() {
 
   for (const origin of [
     "https://datawithpranjal.com", "https://www.datawithpranjal.com",
-    "https://thedatafoundry.in", "https://www.thedatafoundry.in"
+    "https://thedatafoundry.in"
   ]) {
     Object.defineProperty(window.location, "origin", { configurable: true, value: origin });
     let flushes = 0;
@@ -99,7 +99,7 @@ async function main() {
   }
   const origins = [
     "https://datawithpranjal.com", "https://www.datawithpranjal.com",
-    "https://thedatafoundry.in", "https://www.thedatafoundry.in"
+    "https://thedatafoundry.in"
   ];
   for (const origin of origins) {
     for (const path of [
@@ -131,7 +131,7 @@ async function main() {
     Object.defineProperty(window.location, "origin", { configurable: true, value: origins[index] });
     Object.defineProperty(window, "localStorage", { configurable: true, value: stores[index] });
   }
-  for (const i of [2, 3]) {
+  for (const i of [2]) {
     selectOrigin(i);
     assert.equal(getAuthToken(), null, "New origin inherited an old login");
     assert.equal(getScenarioProgress("legacy").draftAnswer, "", "New origin claimed an old unsynced draft");
@@ -143,7 +143,7 @@ async function main() {
     assert.equal(getScenarioProgress("legacy").draftAnswer, `unsynced old-origin-${i}`);
     assert.equal(stores[i].getItem(guestKey), snapshots[i], "Opening another origin rewrote old progress");
   }
-  console.log("Auth continuity passed: transient failures, invalid sessions, account-switch races, return paths, single-use actions, four-origin OAuth/draft flushing,12 deep links and owned origin-separated storage. Hosted continuity remains unverified.");
+  console.log("Auth continuity passed: transient failures, invalid sessions, account-switch races, return paths, single-use actions, three-serving-origin OAuth/draft flushing,9 deep links and owned origin-separated storage. Hosted continuity remains unverified.");
 }
 
 void main().catch((error) => { console.error(error); process.exitCode = 1; });

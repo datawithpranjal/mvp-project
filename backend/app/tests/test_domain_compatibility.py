@@ -12,7 +12,7 @@ from app.services.usage_store import UsageStore
 
 ORIGINS = [
     "https://datawithpranjal.com", "https://www.datawithpranjal.com",
-    "https://thedatafoundry.in", "https://www.thedatafoundry.in",
+    "https://thedatafoundry.in",
 ]
 
 
@@ -35,7 +35,7 @@ def explicit_origin_client():
 
 
 @pytest.mark.parametrize("origin", ORIGINS)
-def test_explicit_cors_allows_four_sites_without_granting_auth(explicit_origin_client, origin):
+def test_explicit_cors_allows_three_serving_origins_without_granting_auth(explicit_origin_client, origin):
     response = explicit_origin_client.options("/api/v1/auth/me", headers={
         "Origin": origin, "Access-Control-Request-Method": "GET",
         "Access-Control-Request-Headers": "authorization",
@@ -49,6 +49,7 @@ def test_explicit_cors_allows_four_sites_without_granting_auth(explicit_origin_c
 
 
 @pytest.mark.parametrize("origin", [
+    "https://www.thedatafoundry.in",  # Redirect-only: do not grant app-origin CORS.
     "https://evil.example", "https://thedatafoundry.in.evil.example",
     "https://thedatafoundry.in@evil.example", "https://preview.thedatafoundry.in",
     "https://www.thedatafoundry.in:444", "http://thedatafoundry.in", "null",
@@ -61,8 +62,8 @@ def test_explicit_cors_rejects_unapproved_origins(explicit_origin_client, origin
     assert "access-control-allow-origin" not in response.headers
 
 
-@pytest.mark.parametrize("origin", ORIGINS)
-def test_both_sites_are_internal_referrers(origin):
+@pytest.mark.parametrize("origin", [*ORIGINS, "https://www.thedatafoundry.in"])
+def test_serving_sites_and_redirect_alias_are_internal_referrers(origin):
     assert UsageStore._source_label(origin + "/labs/sql?lab=example&utm_source=youtube") == "internal"
 
 
