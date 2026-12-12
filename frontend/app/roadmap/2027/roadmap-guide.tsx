@@ -24,6 +24,7 @@ export function RoadmapGuide() {
   const plan = useRef<HTMLElement>(null);
   const detail = useRef<HTMLElement>(null);
   const firstOption = useRef<HTMLButtonElement>(null);
+  const navigationTarget = useRef<"week" | "track" | null>(null);
 
   useEffect(() => {
     setSearch(window.location.search);
@@ -38,7 +39,10 @@ export function RoadmapGuide() {
     const selectedPath = pathNames.indexOf(new URLSearchParams(window.location.search).get("path") ?? "");
     if (selectedPath >= 0) loaded.track = selectedPath;
     const linkedWeek = window.location.hash.match(/^#week-([1-8])$/);
-    if (linkedWeek) loaded.last[loaded.track] = Number(linkedWeek[1]) - 1;
+    if (linkedWeek) {
+      loaded.last[loaded.track] = Number(linkedWeek[1]) - 1;
+      navigationTarget.current = "week";
+    }
     setState(loaded);
     try {
       window.localStorage.setItem(ROADMAP_2027_KEY, JSON.stringify(loaded));
@@ -50,6 +54,13 @@ export function RoadmapGuide() {
 
   const track = state.track;
   const week = state.last[track];
+  useEffect(() => {
+    if (saved === "loading" || !navigationTarget.current) return;
+    const target = navigationTarget.current === "week" ? detail.current : plan.current;
+    navigationTarget.current = null;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
+  }, [track, week, saved]);
   const current = weeks[week];
   const tasks = (w: number) => [weeks[w][5], weeks[w][6], focus[track][w]];
   const taskId = (w: number, task: number) => `${track}-${w}-${task}`;
@@ -71,14 +82,15 @@ export function RoadmapGuide() {
   }
 
   function go(nextWeek: number) {
+    navigationTarget.current = "week";
     const last = [...state.last];
     last[track] = nextWeek;
     commit({ ...state, last });
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#week-${nextWeek + 1}`);
-    detail.current?.focus({ preventScroll: true });
   }
 
   function chooseTrack(nextTrack: number) {
+    navigationTarget.current = "track";
     commit({ ...state, track: nextTrack });
     const url = new URL(window.location.href);
     url.searchParams.set("path", pathNames[nextTrack]);
@@ -104,7 +116,7 @@ export function RoadmapGuide() {
     <main className={styles.page}>
       <div className={styles.interactive}>
         <section className={styles.hero}>
-          <p className={styles.eyebrow}>THE DATA FOUNDRY · 2027 GUIDE · NO ACCOUNT NEEDED</p>
+          <p className={styles.eyebrow}>DATA ENGINEERING ROADMAP 2027 · NO ACCOUNT NEEDED</p>
           <h1>One project.<br />Eight weeks of useful practice.</h1>
           <p>Build a delivery pipeline you can explain, test and recover. Start locally with fictional CSVs, SQL and Python. Take longer when you need to; this is a practice plan, not an employment timeline.</p>
           <button className={styles.primary} onClick={() => { plan.current?.focus(); plan.current?.scrollIntoView({ block: "start" }); }}>
