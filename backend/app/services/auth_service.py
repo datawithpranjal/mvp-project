@@ -69,7 +69,7 @@ class AuthService:
         self.session_ttl = timedelta(days=settings.auth_session_ttl_days)
         self.frontend_base_url = settings.frontend_base_url.rstrip("/")
         self.google_frontend_origins = {
-            origin.rstrip("/") for origin in settings.google_oauth_frontend_origins
+            origin.rstrip("/") for origin in settings.effective_google_oauth_frontend_origins
         }
         self.google_client_id = settings.google_oauth_client_id
         self.google_client_secret = settings.google_oauth_client_secret

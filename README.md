@@ -331,21 +331,32 @@ requires a separate decision after continuity is verified.
   the same API (the documented legacy API is `https://api.datawithpranjal.com`). Do
   not create a new API, database, user namespace, session secret or storage key for
   this move. Actual deployed configuration must be verified by the provider owner.
-- Before admitting traffic, verify the backend's explicit CORS list covers the
-  three approved serving origins. Keep existing verified origins; do not
-  replace them with a wildcard or broaden a regex. The proposed list is
-  `https://datawithpranjal.com,https://www.datawithpranjal.com,https://thedatafoundry.in`.
-  Exclude redirect-only `https://www.thedatafoundry.in`. This document does not
-  apply that configuration.
-- Keep `FRONTEND_BASE_URL=https://datawithpranjal.com` during the compatibility
-  stage. A separately authorized backend configuration would add only the new
-  apex alongside the old `www` origin in `GOOGLE_OAUTH_FRONTEND_ORIGINS`:
-  `https://www.datawithpranjal.com,https://thedatafoundry.in`.
-  The redirect-only new `www` alias is excluded.
-  New hosts remain rejected until explicitly configured. Do not change the
+- The existing Production/Preview `BACKEND_CORS_ORIGINS` and regex are write-only.
+  **Do not replace either value or reconstruct their lists from this document.**
+  Keep `GOOGLE_OAUTH_FRONTEND_ORIGINS` and
+  `FRONTEND_BASE_URL=https://datawithpranjal.com` unchanged as well.
+- `TDF_ENABLE_IN_ORIGIN` is a backend boolean, **false by default**. Only after
+  exact review and a separate guarded decision may the external deployment owner
+  enable it for the intended Production backend. Preview stays unchanged/off.
+  It supplements both effective CORS and Google return lists with the one fixed
+  constant `https://thedatafoundry.in`; it does not replace or mutate either
+  stored list, the existing regex or the frontend base. There is no configurable
+  URL or wildcard. Existing entries/order remain; an already-present exact apex
+  is not duplicated. The redirect-only new `www` alias is never added by this flag.
+  For an old-apex/old-www fixture, the enabled public app set is those two plus
+  the bare new apex. Other pre-existing approvals/regex behavior remain unchanged;
+  their actual values and hosted behavior are not inferred from a local test.
+  App startup snapshots these effective lists, so activation or reversal needs
+  the owner's normal backend deployment/restart, not just a live variable edit.
+  Do not change the
   existing API's Google callback URI/client/state secret, relax signed-state or
   browser-cookie checks, or copy a login attempt/token between origins. Verify
   provider consent/origin/domain requirements through the existing owner lane.
+- To reverse this opt-in, the deployment owner returns the flag to false (or
+  removes it) and redeploys the previous approved configuration. This removes
+  only the implicit supplement; it cannot revoke an origin already present in
+  an original list/regex. Never overwrite the write-only values to roll back.
+  Existing old routes, Google cookie/state checks, session keys and API remain.
 - Verify the new frontend names are permitted by Razorpay and any existing
   checkout configuration. Keep the same merchant, server-side order ownership,
   signature, amount/currency/status checks and API verification path. No purchase,
@@ -380,9 +391,10 @@ Until those pass, retain the existing public links and canonical domain. If a ne
 host fails, stop its rollout/announcements and restore its prior provider routing
 under the owner's recorded rollback; keep the old frontend/API/configuration and
 all origin-local data intact. No reverse redirect or customer reset. The small
-code change here is only exact-host internal-referrer classification, including
-new `www` referrals as internal without granting it app-origin trust; a normal
-reviewed revert can restore that classifier without touching users or routing.
+runtime changes here are exact-host internal-referrer classification and this
+default-off fixed-origin supplement. New `www` referrals remain internal without
+the flag adding app-origin trust. A normal reviewed revert can remove the feature
+without touching customer data or routing; provider rollback is a separate owner action.
 
 Local release checks:
 

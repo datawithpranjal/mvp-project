@@ -5,6 +5,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_POSTGRES_URL = "postgresql://postgres:postgres@postgres:5432/scenario_playground"
+TDF_IN_ORIGIN = "https://thedatafoundry.in"
 
 
 class Settings(BaseSettings):
@@ -14,6 +15,7 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000"]
     )
     backend_cors_origin_regex: str | None = None
+    tdf_enable_in_origin: bool = False
     admin_api_token: str | None = None
     reporting_api_token: str | None = None
     reporting_admin_email: str = "datawithpranjal@gmail.com"
@@ -77,6 +79,20 @@ class Settings(BaseSettings):
         if isinstance(value, list):
             return value
         return [origin.strip() for origin in value.split(",") if origin.strip()]
+
+    def _supplement_in_origin(self, origins: list[str]) -> list[str]:
+        effective = list(origins)
+        if self.tdf_enable_in_origin and TDF_IN_ORIGIN not in effective:
+            effective.append(TDF_IN_ORIGIN)
+        return effective
+
+    @property
+    def effective_backend_cors_origins(self) -> list[str]:
+        return self._supplement_in_origin(self.backend_cors_origins)
+
+    @property
+    def effective_google_oauth_frontend_origins(self) -> list[str]:
+        return self._supplement_in_origin(self.google_oauth_frontend_origins)
 
 
 @lru_cache
