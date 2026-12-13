@@ -99,7 +99,7 @@ export const weeks = [
     "Distinguish zero from missing",
     "Both hubs owe a file by 8:10 PM. A header-only file is valid. A missing file means the report is incomplete.",
     4,
-    "Create a daily list of expected hubs. Run once with a valid empty file for B, then run again with B missing.",
+    "List the files due from A and B. Log each arrival by hub, filename, simulated receipt time and header check. Keep row available_at separate. At 8:10 PM, compare header-only B with missing B.",
     "Show a warning only for the missing file. Include the date, missing hub and last successful load.",
     "Two runs with the same row count and different health checks."
   ],
@@ -110,7 +110,7 @@ export const weeks = [
     "Hub B arrives after the deadline. Recover the report without counting A again or rewriting the original decision.",
     5,
     "Stop after writing B but before recording success. Restart from that point and compare counts by hub.",
-    "Repeat the recovery. Confirm the same totals and check that the original 8 PM input is still two.",
+    "Before simulating late B again, save Week 2’s 8 PM dispatch IDs. At the stop, check B’s receipt and success log. Retry B twice. Compare stored keys, rejects and dispatch IDs before and after each retry.",
     "A short recovery guide covering the alert, the action, and how you know it worked."
   ],
   [
