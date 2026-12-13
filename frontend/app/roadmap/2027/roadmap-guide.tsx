@@ -14,6 +14,48 @@ const finalEvidence = [
 ];
 const pathNames = ["first-role", "support", "working-engineer"];
 const weekOneSelfCheck = "Two deliveries qualify both times, A and B. The last row repeats A’s 19:42 delivery. Copying it again takes the number of delivered rows from three to four. If you got three then four, you counted confirmations. Count each delivery ID once if it has a delivered event. A pickup alone doesn’t qualify.";
+const previewPath = "/scenarios/revenue-drop-new-successful-status";
+const guideEntryKey = "tdfRoadmap2027Entry";
+// Only an opaque entry identity goes in history. Reading state lives in this
+// tab's module memory and is discarded on reload or a different return.
+let previewReturn: {
+  entry: string; url: string; open: boolean; progress: Roadmap2027State;
+  departed: boolean; stop: () => void;
+} | null = null;
+
+function clearPreviewReturn() {
+  previewReturn?.stop();
+  previewReturn = null;
+}
+
+function takePreviewReturn() {
+  const returning = previewReturn?.departed && previewReturn.entry === window.history.state?.[guideEntryKey]
+    && previewReturn.url === window.location.href ? previewReturn : null;
+  clearPreviewReturn();
+  return returning;
+}
+
+function rememberPreviewReturn(open: boolean, progress: Roadmap2027State) {
+  clearPreviewReturn();
+  const entry = window.crypto.randomUUID();
+  window.history.replaceState({ ...window.history.state, [guideEntryKey]: entry }, "", window.location.href);
+  const pending = { entry, url: window.location.href, open, progress, departed: false, stop: () => {} };
+  const onPopState = (event: PopStateEvent) => {
+    if (pending.departed && event.state?.[guideEntryKey] === entry && window.location.href === pending.url) {
+      pending.stop();
+    } else if (!pending.departed || ![previewPath, "/pricing"].includes(window.location.pathname)) {
+      clearPreviewReturn();
+    }
+  };
+  pending.stop = () => {
+    window.removeEventListener("popstate", onPopState, true);
+    window.removeEventListener("pagehide", clearPreviewReturn);
+  };
+  previewReturn = pending;
+  // Discard unrelated traversals before the router restores their page.
+  window.addEventListener("popstate", onPopState, true);
+  window.addEventListener("pagehide", clearPreviewReturn, { once: true });
+}
 
 export function RoadmapGuide() {
   const [state, setState] = useState<Roadmap2027State>(() => parseRoadmap2027State(null));
@@ -23,20 +65,26 @@ export function RoadmapGuide() {
   const [round, setRound] = useState(0);
   const [choice, setChoice] = useState<number | null>(null);
   const [showWeekOneAnswer, setShowWeekOneAnswer] = useState(false);
+  const [returnedToPreview, setReturnedToPreview] = useState(false);
   const plan = useRef<HTMLElement>(null);
   const detail = useRef<HTMLElement>(null);
   const firstOption = useRef<HTMLButtonElement>(null);
-  const navigationTarget = useRef<"week" | "track" | null>(null);
+  const preview = useRef<HTMLAnchorElement>(null);
+  const navigationTarget = useRef<"week" | "track" | "preview" | null>(null);
 
   useEffect(() => {
     setSearch(window.location.search);
     setOrigin(window.location.origin);
+    const returning = takePreviewReturn();
     let loaded = parseRoadmap2027State(null);
     let canRead = true;
     try {
       loaded = parseRoadmap2027State(window.localStorage.getItem(ROADMAP_2027_KEY));
     } catch {
       canRead = false;
+      // Keep visit-only ticks on this matched round trip; readable storage is
+      // always authoritative, including edits made in another tab while away.
+      if (returning) loaded = { ...returning.progress, done: [...returning.progress.done], last: [...returning.progress.last] };
     }
     const selectedPath = pathNames.indexOf(new URLSearchParams(window.location.search).get("path") ?? "");
     if (selectedPath >= 0) loaded.track = selectedPath;
@@ -45,6 +93,11 @@ export function RoadmapGuide() {
       loaded.last[loaded.track] = Number(linkedWeek[1]) - 1;
       navigationTarget.current = "week";
     }
+    if (returning && loaded.track === returning.progress.track && loaded.last[loaded.track] === 0) {
+      setShowWeekOneAnswer(returning.open);
+      setReturnedToPreview(true);
+      navigationTarget.current = "preview";
+    }
     setState(loaded);
     try {
       window.localStorage.setItem(ROADMAP_2027_KEY, JSON.stringify(loaded));
@@ -52,17 +105,47 @@ export function RoadmapGuide() {
     } catch {
       setSaved("visit");
     }
+    return () => {
+      const departure = previewReturn;
+      if (!departure) return;
+      // The router writes the destination during the unmount commit. Verify
+      // that it actually reached Preview after that commit, not just a click.
+      requestAnimationFrame(() => {
+        if (previewReturn !== departure) return;
+        if (window.location.pathname === previewPath && window.history.state?.[guideEntryKey] !== departure.entry) departure.departed = true;
+        else clearPreviewReturn();
+      });
+    };
   }, []);
 
   const track = state.track;
   const week = state.last[track];
   useEffect(() => {
     if (saved === "loading" || !navigationTarget.current) return;
-    const target = navigationTarget.current === "week" ? detail.current : plan.current;
+    const kind = navigationTarget.current;
+    const target = kind === "preview" ? preview.current : kind === "week" ? detail.current : plan.current;
     navigationTarget.current = null;
+    if (kind === "preview") {
+      // Let the returned disclosure and router layout settle before resuming.
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          target?.focus({ preventScroll: true });
+          target?.scrollIntoView({ block: "center" });
+        });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "start" });
   }, [track, week, saved]);
+  useEffect(() => {
+    if (!returnedToPreview) return;
+    const keepPreviewVisible = () => {
+      if (document.activeElement === preview.current) preview.current?.scrollIntoView({ block: "center" });
+    };
+    window.addEventListener("resize", keepPreviewVisible);
+    return () => window.removeEventListener("resize", keepPreviewVisible);
+  }, [returnedToPreview]);
   const current = weeks[week];
   const tasks = (w: number) => [weeks[w][5], weeks[w][6], focus[track][w]];
   const taskId = (w: number, task: number) => `${track}-${w}-${task}`;
@@ -84,22 +167,26 @@ export function RoadmapGuide() {
   }
 
   function go(nextWeek: number) {
+    clearPreviewReturn();
+    setReturnedToPreview(false);
     setShowWeekOneAnswer(false);
     navigationTarget.current = "week";
     const last = [...state.last];
     last[track] = nextWeek;
     commit({ ...state, last });
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#week-${nextWeek + 1}`);
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}#week-${nextWeek + 1}`);
   }
 
   function chooseTrack(nextTrack: number) {
+    clearPreviewReturn();
+    setReturnedToPreview(false);
     setShowWeekOneAnswer(false);
     navigationTarget.current = "track";
     commit({ ...state, track: nextTrack });
     const url = new URL(window.location.href);
     url.searchParams.set("path", pathNames[nextTrack]);
     url.hash = `week-${state.last[nextTrack] + 1}`;
-    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }
 
   function toggle(w: number, task: number) {
@@ -168,7 +255,10 @@ export function RoadmapGuide() {
               </details>}
               {week === 0 && <aside className={styles.premiumPreview} aria-label="Optional Premium investigation">
                 <p>A new payment status appeared. Reported revenue fell 30%. Did customers pay less, or did our query miss payments?</p>
-                <Link href="/scenarios/revenue-drop-new-successful-status">Preview a Premium investigation →</Link>
+                <Link href={previewPath} ref={preview}
+                  onNavigate={() => rememberPreviewReturn(showWeekOneAnswer, state)}
+                  onBlur={() => setReturnedToPreview(false)}
+                  style={returnedToPreview ? { outline: "3px solid #eba72c", outlineOffset: "4px" } : undefined}>Preview a Premium investigation →</Link>
                 <p>Optional. All eight weeks of this project remain free.</p>
               </aside>}
               <details key={`${track}-${week}`} className={styles.kit} open={week === 0}><summary>Download project files</summary><p>Fictional data. {kits[week][0]}</p><div className={styles.fileLinks}>{kits[week].slice(1).map(name => <a key={name} href={`/roadmap-2027/${name}`} download={name}>{name} ↓</a>)}</div></details>
