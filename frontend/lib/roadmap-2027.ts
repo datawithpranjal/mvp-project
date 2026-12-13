@@ -59,8 +59,8 @@ export const weeks = [
     "Count deliveries, not updates",
     "A parcel produces picked-up, out-for-delivery and delivered events. Your report needs one row per completed delivery.",
     0,
-    "Load the tracking file. Identify the three distinct updates for A, its repeated completion and B’s completion.",
-    "Count completed delivery IDs. Remove the repeated completion and verify the count stays at two.",
+    "Load tracking.csv. Five rows, three marked delivered. How many deliveries would you pay for? Write a query and save your first count.",
+    "Copy the last data row once to the end of the file. Run the same query on all six rows. Record both counts and explain any change.",
     "A before-and-after query and a diagram showing what one row represents."
   ],
   [
@@ -180,7 +180,7 @@ export const files = {
 
 export const kits = [
   [
-    "Five tracking rows, including one repeated completion. All times are IST on the same day.",
+    "Five tracking events from the same day. All times are IST. Keep the original file for comparison.",
     "tracking.csv"
   ],
   [

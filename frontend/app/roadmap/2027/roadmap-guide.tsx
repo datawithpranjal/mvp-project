@@ -13,6 +13,7 @@ const finalEvidence = [
   "A benchmark table and a replay test that would fail if a future update reached training data."
 ];
 const pathNames = ["first-role", "support", "working-engineer"];
+const weekOneSelfCheck = "Two deliveries qualify both times, A and B. The last row repeats A’s 19:42 delivery. Copying it again takes the number of delivered rows from three to four. If you got three then four, you counted confirmations. Count each delivery ID once if it has a delivered event. A pickup alone doesn’t qualify.";
 
 export function RoadmapGuide() {
   const [state, setState] = useState<Roadmap2027State>(() => parseRoadmap2027State(null));
@@ -21,6 +22,7 @@ export function RoadmapGuide() {
   const [origin, setOrigin] = useState("https://datawithpranjal.com");
   const [round, setRound] = useState(0);
   const [choice, setChoice] = useState<number | null>(null);
+  const [showWeekOneAnswer, setShowWeekOneAnswer] = useState(false);
   const plan = useRef<HTMLElement>(null);
   const detail = useRef<HTMLElement>(null);
   const firstOption = useRef<HTMLButtonElement>(null);
@@ -82,6 +84,7 @@ export function RoadmapGuide() {
   }
 
   function go(nextWeek: number) {
+    setShowWeekOneAnswer(false);
     navigationTarget.current = "week";
     const last = [...state.last];
     last[track] = nextWeek;
@@ -90,6 +93,7 @@ export function RoadmapGuide() {
   }
 
   function chooseTrack(nextTrack: number) {
+    setShowWeekOneAnswer(false);
     navigationTarget.current = "track";
     commit({ ...state, track: nextTrack });
     const url = new URL(window.location.href);
@@ -158,6 +162,10 @@ export function RoadmapGuide() {
               <p className={styles.eyebrow}>WEEK {week + 1} / {current[0]}</p><h3 id="week-title">{current[2]}</h3><p>{current[3]}</p>
               {week === 0 && <div className={styles.firstAction}><strong>Start here: download tracking.csv and work locally.</strong><p>Use a local SQL editor or Python with SQLite. The optional lab below uses a different dataset; it does not run or validate this delivery project.</p><a className={styles.primary} href="/roadmap-2027/tracking.csv" download="tracking.csv">Download tracking.csv ↓</a></div>}
               <h4>This week’s tasks</h4><div className={styles.tasks}>{tasks(week).map((task, i) => <label key={task}><input type="checkbox" checked={checked(week, i)} disabled={saved === "loading"} onChange={() => toggle(week, i)} /><span>{task}</span></label>)}</div>
+              {week === 0 && <details key={`${track}-${week}-self-check`} className={styles.kit} open={showWeekOneAnswer} onToggle={event => setShowWeekOneAnswer(event.currentTarget.open)}>
+                <summary>Check my result after both runs</summary>
+                {showWeekOneAnswer && <p>{weekOneSelfCheck}</p>}
+              </details>}
               {week === 0 && <aside className={styles.premiumPreview} aria-label="Optional Premium investigation">
                 <p>A new payment status appeared. Reported revenue fell 30%. Did customers pay less, or did our query miss payments?</p>
                 <Link href="/scenarios/revenue-drop-new-successful-status">Preview a Premium investigation →</Link>
@@ -181,6 +189,7 @@ export function RoadmapGuide() {
         {weeks.map((w, i) => <article key={w[1]}><h2>Week {i + 1} — {w[2]}</h2><p>{w[3]}</p>
           {i === 0 && <p><strong>First build action: download tracking.csv and work locally in SQL or Python/SQLite. The SQL lab is an optional warm-up.</strong></p>}
           <ul>{tasks(i).map((task, j) => <li key={task}>{checked(i, j) ? "[✓]" : "[ ]"} {task}</li>)}</ul>
+          {i === 0 && showWeekOneAnswer && <p><strong>Optional self-check (opened):</strong> {weekOneSelfCheck}</p>}
           <p><strong>Fictional project kit:</strong> {kits[i][0]}</p><ul>{kits[i].slice(1).map(name => <li key={name}><a href={`${origin}/roadmap-2027/${name}`}>{name}</a> — {origin}/roadmap-2027/{name}</li>)}</ul>
           <p><strong>Interview evidence:</strong> {evidence(i)}</p><p><a href={guideLink(i)}>Week {i + 1} guide and file instructions</a> · <a href={origin + labLink(i)}>Optional related practice: {labs[w[4]][0]}</a></p>
         </article>)}
