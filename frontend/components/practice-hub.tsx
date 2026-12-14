@@ -21,6 +21,7 @@ import { LAB_TRACKS, type LabTrack } from "../lib/labs";
 import { GCP_PUBSUB_LAB } from "../lib/product";
 import { trackEvent } from "../lib/analytics";
 import { PremiumAccessBadge } from "./premium-access-badge";
+import { OriginalSiteDraftHelp } from "./original-site-draft-help";
 
 type SortOption =
   | "recommended"
@@ -164,6 +165,8 @@ export function PracticeHub() {
           </div>
         </div>
       </section>
+
+      <OriginalSiteDraftHelp />
 
       <section className="panel mt-8 rounded-[2rem] p-6">
         <div className="grid gap-4 lg:grid-cols-[1fr_240px]">

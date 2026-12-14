@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { AuthForm } from "./auth-form";
 import { clearAuthIntent } from "../lib/auth-flow";
+import { OriginalSiteDraftHelp, useTheDataFoundryInOrigin } from "./original-site-draft-help";
 
 interface AuthDialogProps {
   isOpen: boolean;
@@ -10,6 +11,7 @@ interface AuthDialogProps {
 }
 
 export function AuthDialog({ isOpen, onClose }: AuthDialogProps) {
+  const isTheDataFoundryIn = useTheDataFoundryInOrigin();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -17,7 +19,7 @@ export function AuthDialog({ isOpen, onClose }: AuthDialogProps) {
     if (!isOpen) return;
     const previousFocus = document.activeElement as HTMLElement | null;
     const controls = () => Array.from(panelRef.current?.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), input:not([disabled]), a[href]'
+      'button:not([disabled]), input:not([disabled]), a[href], summary'
     ) ?? []).filter((element) => element.offsetParent !== null);
     controls()[0]?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
@@ -53,14 +55,17 @@ export function AuthDialog({ isOpen, onClose }: AuthDialogProps) {
         role="dialog"
         aria-modal="true"
         aria-label="Access The Data Foundry"
-        className="relative mx-auto flex w-full max-w-2xl items-start sm:my-8"
+        className={`relative mx-auto flex w-full max-w-2xl items-start sm:my-8${isTheDataFoundryIn ? " flex-col" : ""}`}
         onClick={(event) => event.stopPropagation()}
       >
         <AuthForm
           title="Access The Data Foundry"
-          description="Continue securely. Your draft stays with you, and you can pick up where you left off."
+          description={isTheDataFoundryIn === null ? "Continue securely." : isTheDataFoundryIn
+            ? "You may need to sign in again here. Use the same email for progress saved to your account."
+            : "Continue securely. Your draft stays with you, and you can pick up where you left off."}
           onSuccess={onClose}
         />
+        <OriginalSiteDraftHelp />
         <button type="button" aria-label="Close sign-in" onClick={() => { clearAuthIntent(); onClose(); }} className="absolute right-2 top-2 rounded-full px-3 py-1 text-lg text-slate-300 hover:bg-slate-800">×</button>
       </div>
     </div>
