@@ -34,9 +34,22 @@ function executionError(kind: BrowserSqlError["kind"], error: unknown): BrowserS
 let sqlJsPromise: Promise<SqlJsStatic> | null = null;
 
 export function getSqlJs() {
-  sqlJsPromise ??= initSqlJs({
-    locateFile: (file) => `https://cdn.jsdelivr.net/npm/sql.js@1.14.1/dist/${file}`
-  });
+  if (!sqlJsPromise) {
+    // sql.js also caches its initialization promise. Fetch/validate first so a
+    // failed download never enters that non-resettable inner cache.
+    const pending = (async () => {
+      const response = await fetch("https://cdn.jsdelivr.net/npm/sql.js@1.14.1/dist/sql-wasm.wasm");
+      if (!response.ok) throw new Error("SQL engine download unavailable.");
+      const bytes = await response.arrayBuffer();
+      if (!WebAssembly.validate(bytes)) throw new Error("SQL engine download is invalid.");
+      return initSqlJs({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/sql.js@1.14.1/dist/${file}`,
+        wasmBinary: bytes
+      });
+    })();
+    sqlJsPromise = pending;
+    void pending.catch(() => { if (sqlJsPromise === pending) sqlJsPromise = null; });
+  }
   return sqlJsPromise;
 }
 

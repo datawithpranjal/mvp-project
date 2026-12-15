@@ -20,6 +20,7 @@ import {
   type AuthUser
 } from "../../lib/auth";
 import {
+  BrowserSqlError,
   validateSqlOutput,
   type BrowserSqlResultTable,
   type BrowserSqlValidationResult
@@ -120,6 +121,9 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
     answer: string;
     result: BrowserSqlValidationResult;
   } | null>(null);
+  const [sqlSampleError, setSqlSampleError] = useState<{ kind: "query_error" | "unavailable"; message: string } | null>(null);
+  const sqlSampleButtonRef = useRef<HTMLButtonElement>(null);
+  const sqlRetryFocusRequested = useRef(false);
   const [pysparkExecution, setPysparkExecution] = useState<PysparkValidationResponse | null>(null);
   const [isValidationChecking, setIsChecking] = useState(false);
   const [isSqlSampleChecking, setIsSqlSampleChecking] = useState(false);
@@ -175,6 +179,8 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
     sqlSampleRun.current = null;
     setIsSqlSampleChecking(false);
     setSqlSampleResult(null);
+    setSqlSampleError(null);
+    sqlRetryFocusRequested.current = false;
     setDraftMessage((message) => typeof message === "string" ? message : null);
   }, []);
 
@@ -192,6 +198,16 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
   useLayoutEffect(() => {
     fixEditorExitArmed.current = false;
   }, [scenario, workspaceStep]);
+
+  useLayoutEffect(() => {
+    if (isSqlSampleChecking || !sqlRetryFocusRequested.current) return;
+    sqlRetryFocusRequested.current = false;
+    const button = sqlSampleButtonRef.current;
+    if (document.activeElement === document.body && button?.getClientRects().length && !button.disabled) {
+      button.focus({ preventScroll: true });
+      button.scrollIntoView({ block: "center" });
+    }
+  }, [isSqlSampleChecking, sqlSampleError, sqlSampleResult]);
 
   useEffect(() => {
     if (!mobileComparisonEnabled) return;
@@ -1125,6 +1141,7 @@ Impact: ${scenario.incident.impact}`
       sendUsageEvent("sample_run_started", { metadata: { content_id: scenario.slug, content_type: "scenario" } });
       setIsSqlSampleChecking(true);
       setSqlSampleResult(null);
+      setSqlSampleError(null);
       setSqlExecution(null);
       setDraftMessage((message) => typeof message === "string" ? message : null);
       try {
@@ -1138,6 +1155,13 @@ Impact: ${scenario.incident.impact}`
         });
       } catch (error) {
         if (!ownsSample()) return;
+        if (scenario.id === "bpl-sql-003" && !authSession.authToken) {
+          setSqlSampleError({
+            kind: error instanceof BrowserSqlError ? error.kind : "unavailable",
+            message: error instanceof Error ? error.message : "The query could not be run."
+          });
+          return;
+        }
         setSqlSampleResult({
           answer: run.answer,
           result: {
@@ -1711,7 +1735,7 @@ Impact: ${scenario.incident.impact}`
                     <button type="button" onClick={saveDraft} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-teal-300/40">Save draft</button>
                     <button type="button" onClick={revealHint} disabled={hintsRevealed >= scenario.hints.length} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-amber-300/40 disabled:opacity-40">Show hint</button>
                     {workspaceStep === "fix" && canRunSql ? <button type="button" onClick={copySchema} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200">Copy schema</button> : null}
-                    {workspaceStep === "fix" && (canRunSql || canRunPyspark) ? <button type="button" onClick={runSampleCheck} disabled={isChecking} className="rounded-full border border-teal-300/35 px-4 py-2.5 text-sm font-semibold text-teal-100 disabled:opacity-50">Run sample</button> : null}
+                    {workspaceStep === "fix" && (canRunSql || canRunPyspark) ? <button ref={sqlSampleButtonRef} type="button" onClick={runSampleCheck} disabled={isChecking} className="rounded-full border border-teal-300/35 px-4 py-2.5 text-sm font-semibold text-teal-100 disabled:opacity-50">Run sample</button> : null}
                     {workspaceStep === "fix" ? <button type="button" onClick={() => setWorkspaceStep("explain")} className="rounded-full bg-teal-300 px-5 py-2.5 text-sm font-semibold text-slate-950">Continue to explain</button> : null}
                     {workspaceStep === "explain" ? <button type="button" onClick={checkAnswer} disabled={isChecking || (recoveryEnabled && attemptSaverRef.current!.hasPending())} className="rounded-full bg-teal-300 px-5 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-60">{isChecking ? "Submitting..." : submitLabel}</button> : null}
                     {workspaceStep === "review" ? <button type="button" onClick={() => setWorkspaceStep("fix")} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200">Edit answer</button> : null}
@@ -1732,6 +1756,19 @@ Impact: ${scenario.incident.impact}`
             </div>
           </section>
 
+          {sqlSampleError ? (
+            <section role="status" className="rounded-[2rem] border border-amber-300/30 bg-amber-300/10 p-6">
+              <h3 className="text-base font-semibold text-amber-100">
+                {sqlSampleError.kind === "unavailable" ? "SQL checker unavailable. Your query hasn’t been checked." : "Your query could not run."}
+              </h3>
+              <p className="mt-3 text-sm leading-6 text-slate-200">
+                {sqlSampleError.kind === "query_error" ? `${sqlSampleError.message} Edit your query, then Run sample again.` : "Your draft is still here. You can try the sample again on this page."}
+              </p>
+              {sqlSampleError.kind === "unavailable" ? (
+                <button type="button" onClick={() => { sqlRetryFocusRequested.current = true; void runSampleCheck(); }} disabled={isChecking} className="mt-4 min-h-11 rounded-full border border-amber-300/40 px-4 py-2 text-sm font-semibold text-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--accent)] disabled:opacity-50">Retry sample</button>
+              ) : null}
+            </section>
+          ) : null}
           {sqlExecution ? <ScenarioSqlResultPanel result={sqlExecution} mobileComparison={mobileComparisonEnabled} /> : null}
           {freeSqlFollowUp ? (
             <section aria-labelledby="free-sql-follow-up-title" className="rounded-3xl border border-teal-300/25 bg-teal-300/5 p-5">
