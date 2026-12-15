@@ -597,6 +597,9 @@ export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: Scen
   const isRevenueGrainScenario =
     scenario.id === "bpl-sql-001" && scenario.slug === "wrong-group-by-grain-customer-revenue";
   const showFreeSqlJump = isRevenueGrainScenario && scenario.isFree && canRunSql;
+  const showPaymentsSqlJump =
+    scenario.id === "bpl-sql-003" && scenario.slug === "duplicate-revenue-payments-refunds-join" &&
+    scenario.isFree && canRunSql && workspaceStep === "fix";
   const currentRevenueSample =
     isRevenueGrainScenario && scenario.isFree && !isChecking && sqlExecution?.passed &&
     sqlSampleResult?.result === sqlExecution && sqlSampleResult.answer === answer &&
@@ -1335,6 +1338,14 @@ Impact: ${scenario.incident.impact}`
     setWorkspaceStep("fix");
   }
 
+  function jumpToPaymentsSample() {
+    if (!showPaymentsSqlJump || isChecking) return;
+    const button = sqlSampleButtonRef.current;
+    if (!button || button.disabled) return;
+    button.focus({ preventScroll: true });
+    button.scrollIntoView({ block: "center" });
+  }
+
   return (
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
       <header className="mb-3 rounded-[2rem] border border-slate-800 bg-slate-950/45 p-4 sm:mb-5 sm:p-6">
@@ -1585,6 +1596,12 @@ Impact: ${scenario.incident.impact}`
                   <p className="mt-2 text-sm leading-[21px] text-slate-300">Run the visible SQL sample without signing in. A free account is required to submit for evaluation. Signing in does not require buying Premium.</p>
                 </section>
               ) : null}
+              {showPaymentsSqlJump ? (
+                <div>
+                  <p id="payments-sql-start-access" className="text-sm leading-6 text-slate-300">Order 5001 nets 110 in the starter. Why is the target 130? Run sample checks your current SQL without signing in. A free account is required to submit.</p>
+                  <button type="button" onClick={jumpToPaymentsSample} disabled={isChecking} aria-controls="payments-sql-run-sample" aria-describedby="payments-sql-start-access" className="mt-2 inline-flex min-h-11 items-center rounded-sm text-sm font-semibold text-teal-200 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)] disabled:opacity-50">Jump to Run sample</button>
+                </div>
+              ) : null}
               <div className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-800 bg-slate-950/45 p-1" role="tablist" aria-label="Attempt workflow">
                 {(["fix", "explain", "review"] as const).map((step, index) => (
                   <button
@@ -1606,7 +1623,7 @@ Impact: ${scenario.incident.impact}`
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-200">Your attempt</p>
                   <h2 className="mt-2 text-xl font-semibold text-slate-50 sm:text-2xl">{promptLabel}</h2>
-                  <p className="mt-2 hidden text-sm leading-6 text-slate-400 sm:block">{canRunSql ? "Write the corrected query, then run it against the visible source and target data." : canRunPyspark ? "Create daily_sales or fixed_daily_sales, then run the visible sample before submitting." : "Work from the task and data contract. A partial attempt is better practice than revealing the model answer first."}</p>
+                  {!showPaymentsSqlJump ? <p className="mt-2 hidden text-sm leading-6 text-slate-400 sm:block">{canRunSql ? "Write the corrected query, then run it against the visible source and target data." : canRunPyspark ? "Create daily_sales or fixed_daily_sales, then run the visible sample before submitting." : "Work from the task and data contract. A partial attempt is better practice than revealing the model answer first."}</p> : null}
                   {scenario.scenarioType === "mcq" ? (
                     <div className="mt-5 grid gap-3">
                       {scenario.mcqOptions?.map((option) => (
@@ -1747,7 +1764,7 @@ Impact: ${scenario.incident.impact}`
                     <button type="button" onClick={saveDraft} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-teal-300/40">Save draft</button>
                     <button type="button" onClick={revealHint} disabled={hintsRevealed >= scenario.hints.length} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-amber-300/40 disabled:opacity-40">Show hint</button>
                     {workspaceStep === "fix" && canRunSql ? <button type="button" onClick={copySchema} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200">Copy schema</button> : null}
-                    {workspaceStep === "fix" && (canRunSql || canRunPyspark) ? <button ref={sqlSampleButtonRef} type="button" onClick={runSampleCheck} disabled={isChecking} className="rounded-full border border-teal-300/35 px-4 py-2.5 text-sm font-semibold text-teal-100 disabled:opacity-50">Run sample</button> : null}
+                    {workspaceStep === "fix" && (canRunSql || canRunPyspark) ? <button ref={sqlSampleButtonRef} id={showPaymentsSqlJump ? "payments-sql-run-sample" : undefined} aria-describedby={showPaymentsSqlJump ? "payments-sql-start-access" : undefined} type="button" onClick={runSampleCheck} disabled={isChecking} className={`rounded-full border border-teal-300/35 px-4 py-2.5 text-sm font-semibold text-teal-100 disabled:opacity-50${showPaymentsSqlJump ? " scroll-mt-28 focus:outline focus:outline-2 focus:outline-offset-4 focus:outline-[color:var(--accent)]" : ""}`}>Run sample</button> : null}
                     {workspaceStep === "fix" ? <button type="button" onClick={() => setWorkspaceStep("explain")} className="rounded-full bg-teal-300 px-5 py-2.5 text-sm font-semibold text-slate-950">Continue to explain</button> : null}
                     {workspaceStep === "explain" ? <button type="button" onClick={checkAnswer} disabled={isChecking || (recoveryEnabled && attemptSaverRef.current!.hasPending())} className="rounded-full bg-teal-300 px-5 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-60">{isChecking ? "Submitting..." : submitLabel}</button> : null}
                     {workspaceStep === "review" ? <button type="button" onClick={() => setWorkspaceStep("fix")} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200">Edit answer</button> : null}
