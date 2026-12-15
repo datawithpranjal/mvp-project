@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { trackEvent } from "../../lib/analytics";
@@ -125,6 +125,9 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
   const isChecking = isValidationChecking || isSqlSampleChecking;
   const sqlExecution = sqlSampleResult?.result ?? submittedSqlExecution;
   const sqlEditorRevision = useRef(0);
+  const fixEditorExitArmed = useRef(false);
+  const fixEditorKeyboardHelpId = useId();
+  const fixEditorKeyboardExitEnabled = scenario.id === "bpl-sql-003" && workspaceStep === "fix";
   const sqlSampleRun = useRef<{
     scenario: Scenario;
     revision: number;
@@ -175,6 +178,10 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
     clearSqlSample();
     return () => { sqlSampleRun.current = null; };
   }, [clearSqlSample, scenario]);
+
+  useLayoutEffect(() => {
+    fixEditorExitArmed.current = false;
+  }, [scenario, workspaceStep]);
 
   function editAnswer(nextAnswer: string) {
     replaceEditorAnswer(nextAnswer);
@@ -1466,7 +1473,7 @@ Impact: ${scenario.incident.impact}`
                     role="tab"
                     aria-selected={workspaceStep === step}
                     onClick={() => setWorkspaceStep(step)}
-                    className={`rounded-xl px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${workspaceStep === step ? "bg-teal-300 text-slate-950" : "text-slate-400 hover:bg-slate-900 hover:text-slate-100"}`}
+                    className={`rounded-xl px-3 py-2.5 text-xs font-semibold transition sm:text-sm ${fixEditorKeyboardExitEnabled && step === "review" ? "scroll-mt-28" : ""} ${workspaceStep === step ? "bg-teal-300 text-slate-950" : "text-slate-400 hover:bg-slate-900 hover:text-slate-100"}`}
                   >
                     {index + 1}. {step === "fix" ? "Fix" : step === "explain" ? "Explain" : "Review"}
                   </button>
@@ -1498,13 +1505,34 @@ Impact: ${scenario.incident.impact}`
                       id={scenario.id === "bpl-sql-001" && scenario.slug === "wrong-group-by-grain-customer-revenue" ? "scenario-answer" : undefined}
                       value={answer}
                       onChange={(event) => editAnswer(event.target.value)}
-                      onKeyDown={(event) => handleTextareaTabKeyDown(event, editAnswer)}
+                      aria-describedby={fixEditorKeyboardExitEnabled ? fixEditorKeyboardHelpId : undefined}
+                      onInput={fixEditorKeyboardExitEnabled ? () => { fixEditorExitArmed.current = false; } : undefined}
+                      onBlur={fixEditorKeyboardExitEnabled ? () => { fixEditorExitArmed.current = false; } : undefined}
+                      onKeyDown={(event) => {
+                        if (fixEditorKeyboardExitEnabled) {
+                          if (event.key === "Escape") {
+                            fixEditorExitArmed.current = true;
+                            return;
+                          }
+                          // Shift is part of the native reverse-exit key combination.
+                          if (event.key === "Shift") return;
+                          const exitEditor = fixEditorExitArmed.current && event.key === "Tab";
+                          fixEditorExitArmed.current = false;
+                          if (exitEditor) return;
+                        }
+                        handleTextareaTabKeyDown(event, editAnswer);
+                      }}
                       rows={18}
                       spellCheck={false}
                       className="mt-5 w-full rounded-3xl border border-slate-800 bg-slate-950/80 p-4 font-mono text-sm leading-7 text-slate-100 outline-none transition focus:border-teal-300/50 sm:p-5"
                       placeholder="Write your fix, diagnosis, or production-safe approach here."
                     />
                   )}
+                  {fixEditorKeyboardExitEnabled ? (
+                    <p id={fixEditorKeyboardHelpId} className="mt-3 text-sm leading-6 text-slate-300">
+                      Tab indents. To leave the editor, press Esc, then Tab or Shift+Tab.
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
 
