@@ -130,6 +130,14 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
   const fixEditorKeyboardHelpId = useId();
   const fixEditorKeyboardExitEnabled = scenario.id === "bpl-sql-003" && workspaceStep === "fix";
   const mobileComparisonEnabled = scenario.id === "bpl-sql-003";
+  const [referenceViewportNarrow, setReferenceViewportNarrow] = useState(false);
+  const referenceDialogRef = useRef<HTMLDialogElement | null>(null);
+  const referenceCloseRef = useRef<HTMLButtonElement>(null);
+  const referenceOpenerRef = useRef<HTMLButtonElement>(null);
+  const referenceBackdropPressed = useRef(false);
+  const referenceTitleId = useId();
+  const useReferenceDialog = mobileComparisonEnabled && referenceViewportNarrow;
+  const ReferencePanel = useReferenceDialog ? "dialog" : "aside";
   const sqlSampleRun = useRef<{
     scenario: Scenario;
     revision: number;
@@ -184,6 +192,39 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
   useLayoutEffect(() => {
     fixEditorExitArmed.current = false;
   }, [scenario, workspaceStep]);
+
+  useEffect(() => {
+    if (!mobileComparisonEnabled) return;
+    const media = window.matchMedia("(min-width: 1024px)");
+    const update = () => {
+      setReferenceViewportNarrow(!media.matches);
+      if (media.matches) setMobileReferenceOpen(false);
+    };
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [mobileComparisonEnabled]);
+
+  useLayoutEffect(() => {
+    if (!useReferenceDialog || !mobileReferenceOpen) return;
+    const panel = referenceDialogRef.current;
+    if (!panel) return;
+    // Native modal isolation also covers navigation outside this workspace.
+    panel.showModal();
+    referenceCloseRef.current?.focus({ preventScroll: true });
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = overflow;
+      referenceBackdropPressed.current = false;
+      panel.close();
+      const opener = referenceOpenerRef.current;
+      if (opener?.isConnected && opener.getClientRects().length) {
+        opener.focus({ preventScroll: true });
+        opener.scrollIntoView({ block: "center" });
+      }
+    };
+  }, [useReferenceDialog, mobileReferenceOpen]);
 
   function editAnswer(nextAnswer: string) {
     replaceEditorAnswer(nextAnswer);
@@ -1318,7 +1359,7 @@ Impact: ${scenario.incident.impact}`
         </div>
       </header>
 
-      {mobileReferenceOpen ? (
+      {mobileReferenceOpen && !useReferenceDialog ? (
         <button
           type="button"
           aria-label="Close reference panel"
@@ -1328,13 +1369,45 @@ Impact: ${scenario.incident.impact}`
       ) : null}
 
       <section className="grid min-w-0 gap-5 lg:grid-cols-[minmax(320px,0.88fr)_minmax(0,1.35fr)] lg:items-start">
-        <aside className={`${mobileReferenceOpen ? "fixed inset-x-3 bottom-3 top-16 z-50 flex" : "hidden"} min-w-0 flex-col overflow-hidden rounded-[2rem] border border-slate-800 bg-slate-950 shadow-2xl lg:sticky lg:top-24 lg:flex lg:max-h-[calc(100vh-7rem)]`}>
+        <ReferencePanel
+          ref={(element) => { referenceDialogRef.current = element as HTMLDialogElement | null; }}
+          id={useReferenceDialog ? `${referenceTitleId}-panel` : undefined}
+          aria-labelledby={useReferenceDialog ? referenceTitleId : undefined}
+          aria-modal={useReferenceDialog ? true : undefined}
+          tabIndex={useReferenceDialog ? -1 : undefined}
+          onCancel={useReferenceDialog ? (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setMobileReferenceOpen(false);
+          } : undefined}
+          onKeyDownCapture={useReferenceDialog ? (event) => {
+            if (event.key === "Escape") event.stopPropagation();
+            if (event.key !== "Tab") return;
+            const stops = referenceFocusStops(event.currentTarget);
+            const edge = event.shiftKey ? stops[0] : stops[stops.length - 1];
+            if (document.activeElement === edge || !stops.includes(document.activeElement as HTMLElement)) {
+              event.preventDefault();
+              (event.shiftKey ? stops[stops.length - 1] : stops[0])?.focus();
+            }
+          } : undefined}
+          onPointerDownCapture={useReferenceDialog ? (event) => {
+            referenceBackdropPressed.current = event.target === event.currentTarget &&
+              outsideReferencePanel(event.currentTarget, event.clientX, event.clientY);
+          } : undefined}
+          onClick={useReferenceDialog ? (event) => {
+            if (referenceBackdropPressed.current && event.target === event.currentTarget &&
+                outsideReferencePanel(event.currentTarget, event.clientX, event.clientY)) setMobileReferenceOpen(false);
+            referenceBackdropPressed.current = false;
+          } : undefined}
+          className={`${mobileReferenceOpen ? "fixed inset-x-3 bottom-3 top-16 z-50 flex" : "hidden"} min-w-0 flex-col overflow-hidden rounded-[2rem] border border-slate-800 bg-slate-950 shadow-2xl lg:sticky lg:top-24 lg:flex lg:max-h-[calc(100vh-7rem)] ${useReferenceDialog ? "m-0 h-auto max-h-none w-auto max-w-none p-0 text-slate-100 backdrop:bg-slate-950/80 backdrop:backdrop-blur-sm [&_button]:focus-visible:outline [&_button]:focus-visible:outline-2 [&_button]:focus-visible:outline-offset-2 [&_button]:focus-visible:outline-[color:var(--accent)]" : ""}`}
+        >
           <div className="flex items-center justify-between border-b border-slate-800 px-4 py-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-200">Reference</p>
+            <p id={useReferenceDialog ? referenceTitleId : undefined} className="text-xs font-semibold uppercase tracking-[0.22em] text-teal-200">Reference</p>
             <button
+              ref={referenceCloseRef}
               type="button"
               onClick={() => setMobileReferenceOpen(false)}
-              className="rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 lg:hidden"
+              className={`rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 lg:hidden ${useReferenceDialog ? "focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[color:var(--accent)]" : ""}`}
             >
               Close
             </button>
@@ -1353,7 +1426,12 @@ Impact: ${scenario.incident.impact}`
               </button>
             ))}
           </div>
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+          <div
+            tabIndex={useReferenceDialog ? 0 : undefined}
+            role={useReferenceDialog ? "region" : undefined}
+            aria-label={useReferenceDialog ? "Reference content" : undefined}
+            className={`min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5 ${useReferenceDialog ? "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--accent)]" : ""}`}
+          >
             {referenceTab === "task" ? (
               <>
                 <div>
@@ -1421,7 +1499,7 @@ Impact: ${scenario.incident.impact}`
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal-200">Source / raw data</p>
                   <p className="mt-2 text-xs leading-5 text-slate-500">The inputs your solution must read and interpret.</p>
                   <div className="mt-4 space-y-4">
-                    {scenario.sampleTables?.map((table) => <ScenarioTablePreview key={table.name} table={table} />)}
+                    {scenario.sampleTables?.map((table) => <ScenarioTablePreview key={table.name} table={table} keyboardScroll={useReferenceDialog} />)}
                     {scenario.schema ? <CodeBlock title="Source schema" code={scenario.schema} /> : null}
                     {scenario.sampleInput ? <CodeBlock title="Raw sample input" code={scenario.sampleInput} /> : null}
                     {!scenario.sampleTables?.length && !scenario.schema && !scenario.sampleInput ? <p className="rounded-2xl border border-slate-800 p-4 text-sm text-slate-400">No separate source sample is provided for this scenario.</p> : null}
@@ -1446,16 +1524,20 @@ Impact: ${scenario.incident.impact}`
               </>
             ) : null}
           </div>
-        </aside>
+        </ReferencePanel>
 
         <div className="min-w-0 space-y-5">
           <section className="panel overflow-hidden rounded-[2rem]">
             <div className="flex flex-col gap-4 border-b border-slate-800 p-4 sm:p-5">
               <div className="flex items-center justify-between gap-3 lg:hidden">
                 <button
+                  ref={referenceOpenerRef}
                   type="button"
+                  aria-haspopup={useReferenceDialog ? "dialog" : undefined}
+                  aria-controls={useReferenceDialog ? `${referenceTitleId}-panel` : undefined}
+                  aria-expanded={useReferenceDialog ? mobileReferenceOpen : undefined}
                   onClick={() => setMobileReferenceOpen(true)}
-                  className="rounded-full border border-teal-300/35 px-4 py-2 text-sm font-semibold text-teal-100"
+                  className={`rounded-full border border-teal-300/35 px-4 py-2 text-sm font-semibold text-teal-100 ${useReferenceDialog ? "focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[color:var(--accent)]" : ""}`}
                 >
                   Open task & data
                 </button>
@@ -1720,13 +1802,30 @@ function Badge({ children }: { children: ReactNode }) {
   );
 }
 
-function ScenarioTablePreview({ table }: { table: ScenarioSampleTable }) {
+function referenceFocusStops(panel: HTMLElement): HTMLElement[] {
+  return Array.from(panel.querySelectorAll<HTMLElement>(
+    'button, a[href], input, select, textarea, [tabindex]'
+  )).filter((element) => element.tabIndex >= 0 && !element.matches(":disabled") &&
+    !element.closest("[inert]") && element.getClientRects().length > 0);
+}
+
+function outsideReferencePanel(panel: HTMLElement, x: number, y: number): boolean {
+  const rect = panel.getBoundingClientRect();
+  return x < rect.left || x > rect.right || y < rect.top || y > rect.bottom;
+}
+
+function ScenarioTablePreview({ table, keyboardScroll = false }: { table: ScenarioSampleTable; keyboardScroll?: boolean }) {
   return (
     <div className="w-full min-w-0 overflow-hidden rounded-3xl border border-slate-800 bg-slate-950/40">
       <div className="border-b border-slate-800 px-4 py-3">
         <p className="font-mono text-sm font-semibold text-teal-100">{table.name}</p>
       </div>
-      <div className="w-full overflow-x-auto">
+      <div
+        tabIndex={keyboardScroll ? 0 : undefined}
+        role={keyboardScroll ? "region" : undefined}
+        aria-label={keyboardScroll ? `${table.name} source data` : undefined}
+        className={`w-full overflow-x-auto${keyboardScroll ? " focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--accent)]" : ""}`}
+      >
         <table className="min-w-full table-auto text-left text-sm">
           <thead className="bg-slate-950/70 text-slate-400">
             <tr>
