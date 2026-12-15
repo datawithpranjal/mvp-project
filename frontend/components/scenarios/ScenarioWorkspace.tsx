@@ -49,6 +49,7 @@ import {
   type Scenario
 } from "../../lib/scenarios";
 import { CodeBlock } from "./CodeBlock";
+import { MobileExpectedComparison, MobileResultScrollArea } from "./MobileSqlComparison";
 import { EvaluationPanel } from "./EvaluationPanel";
 import { RubricBreakdown } from "./RubricBreakdown";
 import { AuthDialog } from "../auth-dialog";
@@ -128,6 +129,7 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
   const fixEditorExitArmed = useRef(false);
   const fixEditorKeyboardHelpId = useId();
   const fixEditorKeyboardExitEnabled = scenario.id === "bpl-sql-003" && workspaceStep === "fix";
+  const mobileComparisonEnabled = scenario.id === "bpl-sql-003";
   const sqlSampleRun = useRef<{
     scenario: Scenario;
     revision: number;
@@ -1268,7 +1270,7 @@ Impact: ${scenario.incident.impact}`
                 <Badge>{formatDifficulty(scenario.difficulty)}</Badge>
                 <Badge>{formatScenarioType(scenario.scenarioType)}</Badge>
               </div>
-              {scenario.isFree ? <span className="hidden rounded-full border border-teal-300/25 bg-teal-300/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-teal-100 sm:inline-flex">Free</span> : <PremiumAccessBadge locked={false} />}
+              {scenario.isFree ? <span className={`${mobileComparisonEnabled ? "inline-flex" : "hidden"} rounded-full border border-teal-300/25 bg-teal-300/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-teal-100 sm:inline-flex`}>Free</span> : <PremiumAccessBadge locked={false} />}
             </div>
             <h1 className="mt-3 text-xl font-semibold tracking-tight text-slate-50 sm:mt-4 sm:text-3xl">
               {scenario.title}
@@ -1429,7 +1431,7 @@ Impact: ${scenario.incident.impact}`
                   <p className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-200">Target / result data</p>
                   <p className="mt-2 text-xs leading-5 text-slate-500">The grain, columns, or business result your solution must produce.</p>
                   <div className="mt-4 space-y-4">
-                    {scenario.expectedOutput ? <CodeBlock title="Expected result" code={scenario.expectedOutput} /> : <p className="rounded-2xl border border-slate-800 p-4 text-sm leading-6 text-slate-300">{scenario.requirement || scenario.problemStatement}</p>}
+                    {scenario.expectedOutput ? (mobileComparisonEnabled ? <MobileExpectedComparison code={scenario.expectedOutput} /> : <CodeBlock title="Expected result" code={scenario.expectedOutput} />) : <p className="rounded-2xl border border-slate-800 p-4 text-sm leading-6 text-slate-300">{scenario.requirement || scenario.problemStatement}</p>}
                     {scenario.actualOutput ? <CodeBlock title="Current incorrect result" code={scenario.actualOutput} /> : null}
                   </div>
                 </section>
@@ -1648,7 +1650,7 @@ Impact: ${scenario.incident.impact}`
             </div>
           </section>
 
-          {sqlExecution ? <ScenarioSqlResultPanel result={sqlExecution} /> : null}
+          {sqlExecution ? <ScenarioSqlResultPanel result={sqlExecution} mobileComparison={mobileComparisonEnabled} /> : null}
           {freeSqlFollowUp ? (
             <section aria-labelledby="free-sql-follow-up-title" className="rounded-3xl border border-teal-300/25 bg-teal-300/5 p-5">
               <h3 id="free-sql-follow-up-title" className="text-lg font-semibold text-slate-50">Next free practice: keep every active customer</h3>
@@ -1760,7 +1762,7 @@ function ScenarioTablePreview({ table }: { table: ScenarioSampleTable }) {
   );
 }
 
-function ScenarioSqlResultPanel({ result }: { result: BrowserSqlValidationResult }) {
+function ScenarioSqlResultPanel({ result, mobileComparison = false }: { result: BrowserSqlValidationResult; mobileComparison?: boolean }) {
   return (
     <section
       className={`rounded-[2rem] border p-6 ${
@@ -1779,8 +1781,8 @@ function ScenarioSqlResultPanel({ result }: { result: BrowserSqlValidationResult
       <p className="mt-2 text-sm leading-6 text-slate-300">This result covers the supplied data only.</p>
       <p className="mt-3 text-sm leading-6 text-slate-200">{result.message}</p>
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <ResultTable title="Your output" table={result.actual} />
-        <ResultTable title="Expected output" table={result.expected} />
+        <ResultTable title="Your output" table={result.actual} mobileComparison={mobileComparison} />
+        <ResultTable title="Expected output" table={result.expected} mobileComparison={mobileComparison} />
       </div>
     </section>
   );
@@ -1846,7 +1848,7 @@ function ScenarioPysparkResultPanel({ result }: { result: PysparkValidationRespo
   );
 }
 
-function ResultTable({ title, table }: { title: string; table: BrowserSqlResultTable }) {
+function ResultTable({ title, table, mobileComparison = false }: { title: string; table: BrowserSqlResultTable; mobileComparison?: boolean }) {
   if (table.columns.length === 0) {
     return (
       <div className="rounded-3xl border border-slate-800 bg-slate-950/50 p-4 text-sm text-slate-400">
@@ -1860,7 +1862,7 @@ function ResultTable({ title, table }: { title: string; table: BrowserSqlResultT
       <div className="border-b border-slate-800 px-4 py-3">
         <p className="text-sm font-semibold text-slate-100">{title}</p>
       </div>
-      <div className="overflow-x-auto">
+      <MobileResultScrollArea enabled={mobileComparison} label={`${title} table`}>
         <table className="min-w-full text-left text-xs text-slate-200">
           <thead className="bg-slate-950/70 text-slate-400">
             <tr>
@@ -1883,7 +1885,7 @@ function ResultTable({ title, table }: { title: string; table: BrowserSqlResultT
             ))}
           </tbody>
         </table>
-      </div>
+      </MobileResultScrollArea>
     </div>
   );
 }
