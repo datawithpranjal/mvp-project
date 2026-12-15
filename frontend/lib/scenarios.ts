@@ -316,7 +316,7 @@ export const BROKEN_PIPELINE_SCENARIOS: Scenario[] = [
   },
   {
     id: "bpl-sql-003",
-    title: "Duplicate Revenue from Joining Orders to Multiple Payments and Refunds",
+    title: "Incorrect Net Revenue from Joining Orders to Payments and Refunds",
     slug: "duplicate-revenue-payments-refunds-join",
     domain: "sql",
     difficulty: "intermediate",
@@ -325,7 +325,7 @@ export const BROKEN_PIPELINE_SCENARIOS: Scenario[] = [
     estimatedMinutes: 22,
     tags: ["SQL", "Join Explosion", "Revenue", "Output Mismatch"],
     businessContext:
-      "The CFO dashboard is showing inflated net revenue for a subset of orders. The issue only appears on orders that have multiple successful payment captures or multiple refund records.",
+      "The CFO dashboard shows incorrect net revenue for some orders. In this sample, order 5001 is understated while order 5002 matches the payment and refund records.",
     problemStatement:
       "The mart joins orders directly to payments and refunds at row level. Because both child tables can have multiple rows per order, the join multiplies records before aggregation.",
     requirement: "Return one row per order with paid_amount, refunded_amount, and net_revenue. Aggregate each child table to order_id before joining so payment and refund rows cannot multiply each other.",
@@ -333,7 +333,7 @@ export const BROKEN_PIPELINE_SCENARIOS: Scenario[] = [
       "orders(order_id, order_amount)\npayments(payment_id, order_id, payment_amount, status)\nrefunds(refund_id, order_id, refund_amount)",
     brokenCode:
       "SELECT\n  o.order_id,\n  SUM(p.payment_amount) - COALESCE(SUM(r.refund_amount), 0) AS net_revenue\nFROM orders o\nLEFT JOIN payments p ON o.order_id = p.order_id AND p.status = 'SUCCESS'\nLEFT JOIN refunds r ON o.order_id = r.order_id\nGROUP BY 1;",
-    actualOutput: "order_id 5001 net_revenue 260",
+    actualOutput: "order_id  net_revenue\n5001      110\n5002      75",
     expectedOutput:
       "order_id  paid_amount  refunded_amount  net_revenue\n5001      150          20               130\n5002      80           5                75",
     sampleTables: [
