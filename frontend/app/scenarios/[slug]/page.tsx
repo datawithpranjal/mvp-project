@@ -42,5 +42,5 @@ export default function ScenarioDetailPage() {
     return <PremiumLockedCard scenario={scenario} accessUnavailable={premiumStatus === "unavailable"} />;
   }
 
-  return <ScenarioWorkspace scenario={scenario} />;
+  return <ScenarioWorkspace scenario={scenario} premiumStatus={premiumStatus} />;
 }

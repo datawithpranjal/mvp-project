@@ -62,9 +62,11 @@ import { getScenarioContinuationSlug } from "../../lib/scenario-continuation";
 import { AttemptSaveRecovery, type AttemptSaveScope, type AttemptSaveStatus } from "../../lib/attempt-save-recovery";
 import { ScenarioChooser, ScenarioChooserBoundary } from "./ScenarioChooser";
 import { selectChooserScenario } from "../../lib/scenario-chooser";
+import type { PremiumEntitlementStatus } from "../../lib/use-premium-entitlement";
 
 interface ScenarioWorkspaceProps {
   scenario: Scenario;
+  premiumStatus?: PremiumEntitlementStatus;
 }
 
 const EXECUTABLE_PYSPARK_SCENARIOS = new Set([
@@ -100,7 +102,7 @@ daily_sales = (
 `
 };
 
-export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
+export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: ScenarioWorkspaceProps) {
   const router = useRouter();
   const [referenceTab, setReferenceTab] = useState<"task" | "data" | "broken">("task");
   const [workspaceStep, setWorkspaceStep] = useState<"fix" | "explain" | "review">("fix");
@@ -120,6 +122,10 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
   const [sqlSampleResult, setSqlSampleResult] = useState<{
     answer: string;
     result: BrowserSqlValidationResult;
+    scenario: Scenario;
+    revision: number;
+    ownerEpoch: number;
+    ownerToken: string | null;
   } | null>(null);
   const [sqlSampleError, setSqlSampleError] = useState<{ kind: "query_error" | "unavailable"; message: string } | null>(null);
   const sqlSampleButtonRef = useRef<HTMLButtonElement>(null);
@@ -146,6 +152,8 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
     scenario: Scenario;
     revision: number;
     answer: string;
+    ownerEpoch: number;
+    ownerToken: string | null;
   } | null>(null);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
@@ -589,9 +597,13 @@ export function ScenarioWorkspace({ scenario }: ScenarioWorkspaceProps) {
   const isRevenueGrainScenario =
     scenario.id === "bpl-sql-001" && scenario.slug === "wrong-group-by-grain-customer-revenue";
   const showFreeSqlJump = isRevenueGrainScenario && scenario.isFree && canRunSql;
-  const freeSqlFollowUp =
+  const currentRevenueSample =
     isRevenueGrainScenario && scenario.isFree && !isChecking && sqlExecution?.passed &&
-    sqlSampleResult?.result === sqlExecution && sqlSampleResult.answer === answer
+    sqlSampleResult?.result === sqlExecution && sqlSampleResult.answer === answer &&
+    sqlSampleResult.scenario === scenario && sqlSampleResult.revision === sqlEditorRevision.current &&
+    sqlSampleResult.ownerEpoch === authEpoch && sqlSampleResult.ownerToken === getAuthToken();
+  const freeSqlFollowUp =
+    currentRevenueSample
       ? allScenarios.find((item) =>
           item.id === "bpl-sql-002" && item.slug === "left-join-where-filter-inner-join" && item.isFree
         )
@@ -1133,7 +1145,7 @@ Impact: ${scenario.incident.impact}`
     if (!canRunPyspark) {
       if (!canRunSql || !scenario.sampleTables || !scenario.expectedSql ||
           sqlSampleRun.current || isValidationChecking) return;
-      const run = { scenario, revision: sqlEditorRevision.current, answer };
+      const run = { scenario, revision: sqlEditorRevision.current, answer, ownerEpoch: authEpoch, ownerToken: authSession.authToken };
       const ownsSample = () =>
         sqlSampleRun.current === run && activeScenarioRef.current === run.scenario.slug &&
         sqlEditorRevision.current === run.revision;
@@ -1147,7 +1159,7 @@ Impact: ${scenario.incident.impact}`
       try {
         const result = await validateSqlOutput(scenario.sampleTables, run.answer, scenario.expectedSql);
         if (!ownsSample()) return;
-        setSqlSampleResult({ answer: run.answer, result });
+        setSqlSampleResult({ ...run, result });
         setDraftMessage({
           sqlSample: result.passed
             ? "Visible sample check passed. Submit for the complete evaluation."
@@ -1163,7 +1175,7 @@ Impact: ${scenario.incident.impact}`
           return;
         }
         setSqlSampleResult({
-          answer: run.answer,
+          ...run,
           result: {
             passed: false,
             message: error instanceof Error ? error.message : "The query could not be run.",
@@ -1777,22 +1789,29 @@ Impact: ${scenario.incident.impact}`
               <Link href={`/scenarios/${freeSqlFollowUp.slug}`} className="mt-4 inline-flex text-sm font-semibold leading-6 text-teal-200 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]">Practise LEFT JOIN</Link>
             </section>
           ) : null}
-          {isRevenueGrainScenario && sqlExecution ? (
-            <section aria-label="Optional guided revenue practice" className="rounded-3xl border border-slate-700 p-5">
-              {!sqlExecution.passed ? (
-                <div className="mb-5 rounded-2xl border border-teal-300/25 bg-teal-300/5 p-4">
-                  <p className="text-sm font-semibold leading-6 text-slate-100">Keep working on this free example: correct your query and rerun the visible sample. Premium is optional.</p>
-                  <div className="mt-3 flex flex-wrap gap-3">
-                    <button type="button" onClick={() => { setWorkspaceStep("fix"); requestAnimationFrame(() => document.getElementById("scenario-answer")?.focus()); }} className="rounded-full bg-teal-300 px-4 py-2.5 text-sm font-semibold text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]">Return to your query</button>
-                    <button type="button" onClick={runSampleCheck} disabled={isChecking} className="rounded-full border border-teal-300/35 px-4 py-2.5 text-sm font-semibold text-teal-100 disabled:opacity-50">Retry visible sample</button>
-                  </div>
+          {isRevenueGrainScenario && sqlExecution && !sqlExecution.passed ? (
+            <section aria-label="Free SQL sample recovery" className="rounded-3xl border border-slate-700 p-5">
+              <div className="rounded-2xl border border-teal-300/25 bg-teal-300/5 p-4">
+                <p className="text-sm font-semibold leading-6 text-slate-100">Keep working on this free example: correct your query and rerun the visible sample. Premium is optional.</p>
+                <div className="mt-3 flex flex-wrap gap-3">
+                  <button type="button" onClick={() => { setWorkspaceStep("fix"); requestAnimationFrame(() => document.getElementById("scenario-answer")?.focus()); }} className="rounded-full bg-teal-300 px-4 py-2.5 text-sm font-semibold text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]">Return to your query</button>
+                  <button type="button" onClick={runSampleCheck} disabled={isChecking} className="rounded-full border border-teal-300/35 px-4 py-2.5 text-sm font-semibold text-teal-100 disabled:opacity-50">Retry visible sample</button>
                 </div>
-              ) : null}
-              <h3 className="text-lg font-semibold text-slate-50">Explore another guided revenue problem</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-300">Premium includes Revenue Dropped 30% After New SUCCESSFUL Status: practise revenue reconciliation with supplied status definitions, hints, a model explanation and follow-up questions.</p>
-              <p className="mt-2 text-sm leading-6 text-slate-400">This is guided practice. The SQL check covers the supplied example; explanation feedback is advisory.</p>
-              <Link href="/pricing#unlock-premium" className="mt-4 inline-flex text-sm font-semibold leading-6 text-amber-200 underline underline-offset-4 focus-visible:outline">Choose Premium — ₹199/month or ₹999/year</Link>
-              <Link href="/scenarios/revenue-drop-new-successful-status" className="mt-3 block text-sm leading-6 text-teal-200 underline underline-offset-4">Already Premium? Open this guided practice</Link>
+              </div>
+            </section>
+          ) : null}
+          {currentRevenueSample && premiumStatus === "inactive" ? (
+            <section aria-labelledby="revenue-practice-title" className="rounded-3xl border border-slate-700 p-5">
+              <h3 id="revenue-practice-title" className="text-lg font-semibold text-slate-50">Reported revenue fell 30%. Did customers pay less?</h3>
+              <p className="mt-2 text-sm leading-6 text-slate-300">A new provider labels successful payments SUCCESSFUL. Could the report be missing them? In this Premium case, use payment records and status definitions to investigate. Get hints, a model explanation and follow-up questions.</p>
+              <p className="mt-2 text-sm leading-6 text-slate-400">SQL checks cover the supplied example. Explanation feedback is advisory.</p>
+              <Link href="/scenarios/revenue-drop-new-successful-status" className="mt-4 inline-flex text-sm font-semibold leading-6 text-teal-200 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]">Preview the Premium case</Link>
+              <Link href="/pricing#unlock-premium" className="mt-3 block text-sm leading-6 text-slate-300 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]">₹199/month or ₹999/year</Link>
+            </section>
+          ) : null}
+          {currentRevenueSample && premiumStatus === "active" ? (
+            <section aria-label="Guided revenue practice" className="rounded-3xl border border-slate-700 p-5">
+              <Link href="/scenarios/revenue-drop-new-successful-status" className="inline-flex text-sm font-semibold leading-6 text-teal-200 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]">Open guided practice</Link>
             </section>
           ) : null}
           {canRunPyspark && scenarioCompleted ? (
