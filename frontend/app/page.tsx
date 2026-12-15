@@ -31,7 +31,7 @@ export default function HomePage() {
               Practise data engineering. <span>Fix what breaks.</span>
             </h1>
             <p className={styles.lead}>
-              Debug broken reports, recover pipelines, and check your decisions through practical exercises.
+              Why does Asha appear twice in the starter report? Open the free SQL exercise and choose Run sample. Optional Premium adds guided cases with hints and model answers for ₹199/month or ₹999/year.
             </p>
             <div className={styles.actions}>
               <TrackedLink
