@@ -203,7 +203,9 @@ export function RoadmapGuide() {
     last[nextTrack] = nextWeek;
     commit({ ...state, track: nextTrack, last });
     const url = new URL(window.location.href);
-    url.searchParams.set("path", pathNames[nextTrack]);
+    // Background stays local. An explicit Start replaces a prior path override
+    // without copying the assessment profile into the URL.
+    url.searchParams.delete("path");
     url.hash = `week-${nextWeek + 1}`;
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
     // Also settle focus when this is already the selected track/week.
