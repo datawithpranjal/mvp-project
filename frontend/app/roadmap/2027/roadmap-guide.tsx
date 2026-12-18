@@ -6,6 +6,9 @@ import { useEffect, useRef, useState } from "react";
 import { focus, kits, labs, tracks, weeks } from "../../../lib/roadmap-2027";
 import { parseRoadmap2027State, ROADMAP_2027_KEY, roadmap2027Link, type Roadmap2027State } from "../../../lib/roadmap-2027-state";
 import styles from "./roadmap.module.css";
+import { PersonalPlanBuilder, rememberPersonalPlanReturn } from "./personal-plan";
+import { personalPlanEvent } from "../../../lib/roadmap-personal-events";
+import type { PersonalPlan } from "../../../lib/roadmap-personal-plan";
 
 const finalEvidence = [
   "A runnable repository and one honest résumé bullet identifying this as a personal project.",
@@ -39,6 +42,7 @@ function rememberPreviewReturn(open: boolean, progress: Roadmap2027State) {
   clearPreviewReturn();
   const entry = window.crypto.randomUUID();
   window.history.replaceState({ ...window.history.state, [guideEntryKey]: entry }, "", window.location.href);
+  rememberPersonalPlanReturn(entry);
   const pending = { entry, url: window.location.href, open, progress, departed: false, stop: () => {} };
   const onPopState = (event: PopStateEvent) => {
     if (pending.departed && event.state?.[guideEntryKey] === entry && window.location.href === pending.url) {
@@ -66,6 +70,7 @@ export function RoadmapGuide() {
   const [choice, setChoice] = useState<number | null>(null);
   const [showWeekOneAnswer, setShowWeekOneAnswer] = useState(false);
   const [returnedToPreview, setReturnedToPreview] = useState(false);
+  const [personalPlan, setPersonalPlan] = useState<PersonalPlan | null>(null);
   const plan = useRef<HTMLElement>(null);
   const detail = useRef<HTMLElement>(null);
   const firstOption = useRef<HTMLButtonElement>(null);
@@ -189,6 +194,22 @@ export function RoadmapGuide() {
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }
 
+  function startPersonalPlan(nextTrack: number, nextWeek: number) {
+    clearPreviewReturn();
+    setReturnedToPreview(false);
+    setShowWeekOneAnswer(false);
+    navigationTarget.current = "week";
+    const last = [...state.last];
+    last[nextTrack] = nextWeek;
+    commit({ ...state, track: nextTrack, last });
+    const url = new URL(window.location.href);
+    url.searchParams.set("path", pathNames[nextTrack]);
+    url.hash = `week-${nextWeek + 1}`;
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    // Also settle focus when this is already the selected track/week.
+    requestAnimationFrame(() => { detail.current?.focus({ preventScroll: true }); detail.current?.scrollIntoView({ block: "start" }); });
+  }
+
   function toggle(w: number, task: number) {
     const id = taskId(w, task);
     commit({ ...state, done: checked(w, task) ? state.done.filter(value => value !== id) : [...state.done, id] });
@@ -216,6 +237,8 @@ export function RoadmapGuide() {
           <Link href="/roadmap">Looking for the 30-exercise Core Path? →</Link>
         </section>
 
+        <PersonalPlanBuilder onStart={startPersonalPlan} onPlan={setPersonalPlan} />
+
         <section className={styles.challenge} aria-labelledby="challenge-question">
           <div><p className={styles.eyebrow}>THE 8 PM CHALLENGE · FICTIONAL DATA</p>
             <h2 id="challenge-question">{round ? "What changes after a late update?" : "What did dispatch know at 8 PM?"}</h2>
@@ -235,7 +258,7 @@ export function RoadmapGuide() {
           </div>
         </section>
 
-        <section className={styles.plan} ref={plan} tabIndex={-1} aria-labelledby="plan-title">
+        <section className={styles.plan} id="manual-plan" ref={plan} tabIndex={-1} aria-labelledby="plan-title">
           <p className={styles.eyebrow}>YOUR 8-WEEK PLAN · LOCAL PROJECT</p><h2 id="plan-title">Choose where you’re starting.</h2>
           <div className={styles.tracks} role="group" aria-label="Choose your background">{tracks.map(([name], i) => <button key={name} aria-pressed={track === i} onClick={() => chooseTrack(i)}>{name}</button>)}</div>
           <p>{tracks[track][1]}</p>
@@ -256,14 +279,14 @@ export function RoadmapGuide() {
               {week === 0 && <aside className={styles.premiumPreview} aria-label="Optional Premium investigation">
                 <p>A new payment status appeared. Reported revenue fell 30%. Did customers pay less, or did our query miss payments?</p>
                 <Link href={previewPath} ref={preview}
-                  onNavigate={() => rememberPreviewReturn(showWeekOneAnswer, state)}
+                  onNavigate={() => { personalPlanEvent("premium_preview_open"); rememberPreviewReturn(showWeekOneAnswer, state); }}
                   onBlur={() => setReturnedToPreview(false)}
                   style={returnedToPreview ? { outline: "3px solid #eba72c", outlineOffset: "4px" } : undefined}>Preview a Premium investigation →</Link>
                 <p>Optional. All eight weeks of this project remain free.</p>
               </aside>}
               <details key={`${track}-${week}`} className={styles.kit} open={week === 0}><summary>Download project files</summary><p>Fictional data. {kits[week][0]}</p><div className={styles.fileLinks}>{kits[week].slice(1).map(name => <a key={name} href={`/roadmap-2027/${name}`} download={name}>{name} ↓</a>)}</div></details>
               <div className={styles.evidence}><strong>Bring to your interview</strong><p>{evidence(week)}</p></div>
-              <div className={styles.lab}><p className={styles.eyebrow}>{week === 0 ? "OPTIONAL WARM-UP" : "OPTIONAL RELATED PRACTICE"}</p><a href={labLink(week)}>{labs[current[4]][0]} →</a><p>{labs[current[4]][1]}. A separate existing lab, with its own inputs and finite feedback. Opening it or checking a task does not validate your project.</p></div>
+              <div className={styles.lab}><p className={styles.eyebrow}>{week === 0 ? "OPTIONAL WARM-UP" : "OPTIONAL RELATED PRACTICE"}</p><a href={labLink(week)} onClick={() => personalPlanEvent("practice_open", { lab: current[4] })}>{labs[current[4]][0]} →</a><p>{labs[current[4]][1]}. A separate existing lab, with its own inputs and finite feedback. Opening it or checking a task does not validate your project.</p></div>
               <div className={styles.weekControls}><button disabled={week === 0} onClick={() => go(week - 1)}>← Previous week</button><button disabled={week === 7} onClick={() => go(week + 1)}>Next week →</button></div>
             </article>
           </div>
@@ -276,6 +299,7 @@ export function RoadmapGuide() {
         <h1>Data Engineering Roadmap 2027</h1><p>The Data Foundry · {tracks[track][0]} · {total}/24 tasks checked · Self-review only</p>
         <p>One fictional delivery project. Work locally with SQL/Python. Times are IST on the same day unless a file includes dates. Checkmarks do not validate skills, create TDF attempts or update account history.</p>
         <p>Return to the native guide: <a href={guideLink(week)}>{guideLink(week)}</a>. Keep this PDF if browser storage is unavailable. File links download fictional CSVs; related labs use their own data.</p>
+        {personalPlan && <div><h2>My personalised starting point</h2><p>{personalPlan.role} · {personalPlan.hours ? `${personalPlan.hours} hours/week; about ${personalPlan.duration} weeks` : "Manual pace"}. Planning targets only, no skill or job guarantee.</p><p>First review: Week {personalPlan.startWeek + 1}. {personalPlan.firstReason}</p><p>Keep: {personalPlan.evidence}</p><p>Target proof: {personalPlan.targetEvidence}</p><p>All eight project blocks follow below; prerequisites still apply.</p></div>}
         {weeks.map((w, i) => <article key={w[1]}><h2>Week {i + 1} — {w[2]}</h2><p>{w[3]}</p>
           {i === 0 && <p><strong>First build action: download tracking.csv and work locally in SQL or Python/SQLite. The SQL lab is an optional warm-up.</strong></p>}
           <ul>{tasks(i).map((task, j) => <li key={task}>{checked(i, j) ? "[✓]" : "[ ]"} {task}</li>)}</ul>
