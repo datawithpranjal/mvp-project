@@ -68,30 +68,9 @@ export default function PricingPage() {
 
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-4 py-4 sm:px-10 sm:py-10">
-      <section className="panel overflow-hidden rounded-[2rem] p-4 sm:p-8">
-        <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-amber-200">
-              Premium
-            </p>
-            <h1 className="mt-3 text-[30px] font-semibold leading-[1.1] tracking-tight text-slate-50 sm:text-5xl">
-              Continue with guided data-engineering practice.
-            </h1>
-            <p className="mt-3 max-w-3xl text-sm leading-[21px] text-slate-300 sm:text-base sm:leading-7">Start with the free customer-revenue example, or choose Premium for additional guided problems, model explanations and follow-up questions.</p>
-            <p className="mt-3 text-sm leading-[21px] text-slate-300">One Premium example: <Link href="/scenarios/revenue-drop-new-successful-status" className="font-semibold underline underline-offset-4">Revenue Dropped 30% After New SUCCESSFUL Status</Link> — reconcile revenue using payment records and supplied status definitions.</p>
-            <p className="mt-3 text-sm font-semibold leading-[21px] text-slate-100">₹199 for one month or ₹999 for 12 months from activation.</p>
-            <p className="mt-2 text-sm leading-[21px] text-slate-300">Sign in or create an account, choose your plan, then pay through Razorpay. Premium access requires payment verification.</p>
-            <p className="mt-2 text-[13px] leading-[18px] text-slate-400">Guided practice does not certify independent skill or interview readiness.</p>
-            <p className="mt-2 text-[13px] leading-[18px] text-slate-300">Payment or activation help: <a href="mailto:datawithpranjal@gmail.com" className="underline">datawithpranjal@gmail.com</a>.</p>
-          </div>
-          <div className="rounded-3xl border border-amber-300/20 bg-amber-300/10 p-4">
-            <p className="text-sm font-semibold text-amber-100">Already a Premium member?</p>
-            <Link href="/dashboard" className="mt-2 inline-flex text-sm font-semibold text-teal-200 underline underline-offset-4">Open your practice dashboard</Link>
-          </div>
-        </div>
-      </section>
+      <h1 className="sr-only">Pricing</h1>
 
-      <section className="mt-8 grid gap-6 lg:grid-cols-3 lg:items-stretch">
+      <section className="grid gap-6 lg:grid-cols-3 lg:items-stretch">
         <PlanCard
           title="Free"
           price="Rs 0"
