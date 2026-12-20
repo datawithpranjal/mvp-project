@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { API_BASE_URL } from "../../../../../lib/config";
 import { getContentAuditCatalog } from "../../../../../lib/content-audit-catalog";
 import type { ContentAuditBulkResponse, ContentAuditItem } from "../../../../../lib/types";
 
@@ -19,11 +20,7 @@ export async function GET(request: Request) {
   }
 
   const adminToken = process.env.ADMIN_API_TOKEN;
-  const backendBaseUrl = (
-    process.env.NEXT_PUBLIC_API_BASE_URL ??
-    process.env.NEXT_PUBLIC_BACKEND_URL ??
-    "http://localhost:8000"
-  ).replace(/\/$/, "");
+  const backendBaseUrl = API_BASE_URL.replace(/\/$/, "");
 
   if (!adminToken) {
     return NextResponse.json(

@@ -101,7 +101,11 @@ This is the recommended path because Vercel's single-project multi-service setup
 
 - `frontend/` is a standard Next.js app and deploys cleanly on Vercel
 - `backend/` is a standard FastAPI app and now exposes a Vercel entrypoint at `backend/api/index.py`
-- the frontend talks to the backend through `NEXT_PUBLIC_API_BASE_URL`
+- The browser and daily content audit use the same API. Set the optional
+  `NEXT_PUBLIC_USE_TDF_API=true` on Production only for the verified alias
+  `https://api.thedatafoundry.in`. Leave it unset in Preview and local builds.
+  Any other value keeps the existing `NEXT_PUBLIC_API_BASE_URL`
+  and `NEXT_PUBLIC_BACKEND_URL` fallback order. Rebuild after changes.
 
 ### 1. Push the repository to GitHub
 
@@ -327,14 +331,15 @@ requires a separate decision after continuity is verified.
   Serve both old origins in place during the continuity window. Do not force old
   sessions, callbacks or unsynced drafts to a different origin, and do not create
   reciprocal new→old→new redirects.
-- Keep the frontend's existing verified `NEXT_PUBLIC_API_BASE_URL` pointing to
-  the same API (the documented legacy API is `https://api.datawithpranjal.com`). Do
-  not create a new API, database, user namespace, session secret or storage key for
-  this move. Actual deployed configuration must be verified by the provider owner.
+- Preserve the shared `NEXT_PUBLIC_API_BASE_URL`. Both API aliases must serve
+  the same production service. To roll back, clear the production-only override
+  and rebuild. Keep `https://api.datawithpranjal.com` and the new API serving
+  their own callbacks for cached clients and pending sign-ins. Preserve the
+  existing database, user namespace, session secret and storage keys.
 - The existing Production/Preview `BACKEND_CORS_ORIGINS` and regex are write-only.
   **Do not replace either value or reconstruct their lists from this document.**
-  Keep `GOOGLE_OAUTH_FRONTEND_ORIGINS` and
-  `FRONTEND_BASE_URL=https://datawithpranjal.com` unchanged as well.
+  When using the .in frontend default, retain both legacy web origins in
+  `GOOGLE_OAUTH_FRONTEND_ORIGINS` and verify all three return paths.
 - `TDF_ENABLE_IN_ORIGIN` is a backend boolean, **false by default**. Only after
   exact review and a separate guarded decision may the external deployment owner
   enable it for the intended Production backend. Preview stays unchanged/off.
