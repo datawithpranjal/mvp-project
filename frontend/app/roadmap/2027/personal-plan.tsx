@@ -23,6 +23,40 @@ function rememberPracticeReturn(id: string, progress: Roadmap2027State, open: bo
   projectReturn = { entry, url: window.location.href, progress: { ...progress, done: [...progress.done], last: [...progress.last] }, open };
   if (currentVisit) previewVisit = { entry, url: window.location.href, state: currentVisit.state, focus: id };
 }
+
+function restoreMatchedStudyLink(id: string) {
+  let frame = 0, remaining = 24, stopped = false;
+  const intentEvents = ["keydown", "pointerdown", "touchstart", "wheel"] as const;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    cancelAnimationFrame(frame);
+    for (const event of intentEvents) window.removeEventListener(event, stop, true);
+  };
+  const settle = () => {
+    if (stopped) return;
+    const link = document.getElementById(id);
+    if (link) {
+      // Restore the matched disclosure before focusing its otherwise hidden link.
+      for (let ancestor = link.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+      }
+      const bounds = link.getBoundingClientRect();
+      const header = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
+      if (document.activeElement !== link || bounds.top < header + 8 || bounds.bottom > window.innerHeight - 8) {
+        link.focus({ preventScroll: true });
+        link.scrollIntoView({ block: "center", behavior: "instant" });
+      }
+    }
+    // Router fragment/project restoration can settle after the first paint.
+    // Bound this to the matched return and stop immediately on learner intent.
+    if (--remaining > 0) frame = requestAnimationFrame(settle);
+    else stop();
+  };
+  for (const event of intentEvents) window.addEventListener(event, stop, { capture: true, passive: true });
+  frame = requestAnimationFrame(settle);
+  return stop;
+}
 function Resource({ item, search, remember }: { item: StudyItem; search: string; remember: (id: string) => void }) {
   const id = `study-${item.id}`;
   return <li><Link prefetch={false} id={id} href={roadmap2027Link(item.href, search)} onNavigate={() => { studyPlanEvent("practice_open", item); remember(id); }}>{item.title}</Link> <span className={styles.badge}>{item.isFree ? "Free" : "Premium"}</span></li>;
@@ -45,8 +79,8 @@ export function PersonalPlanBuilder({ onStart, onPlan, onLegacy, projectState, a
     try { next = returning?.state ?? parseStudyState(window.localStorage.getItem(STUDY_PLAN_KEY)); visit = Boolean(returning && currentVisit?.visit); const old = parsePersonalState(window.localStorage.getItem(PERSONAL_PLAN_KEY)); previous = old.committed ? derivePersonalPlan(old.committed) : null; } catch { next = returning?.state ?? next; visit = true; }
     setState(next); setLegacy(previous); setStorage(visit ? "visit" : "device"); setSearch(window.location.search); currentVisit = { state: next, visit };
     onPlan(next.committed ? deriveStudyPlan(next.committed) : null); onLegacy(next.committed ? null : previous);
-    let frame = 0; if (returning?.focus) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { const target = document.getElementById(returning.focus!); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "center" }); }); });
-    window.addEventListener("pagehide", clearReturn); return () => { cancelAnimationFrame(frame); window.removeEventListener("pagehide", clearReturn); };
+    const stopRestoring = returning?.focus ? restoreMatchedStudyLink(returning.focus) : () => {};
+    window.addEventListener("pagehide", clearReturn); return () => { stopRestoring(); window.removeEventListener("pagehide", clearReturn); };
   }, [onPlan, onLegacy]);
   useEffect(() => { if (focusNext.current) { focusNext.current = false; heading.current?.focus({ preventScroll: true }); heading.current?.scrollIntoView({ block: "start" }); } if (screen === "result" && pendingReady.current && !readySent.current) { readySent.current = true; studyPlanEvent("plan_ready"); } pendingReady.current = false; }, [screen]);
   function commit(next: StudyState, focus = false) {
