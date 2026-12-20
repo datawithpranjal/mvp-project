@@ -6,6 +6,9 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_POSTGRES_URL = "postgresql://postgres:postgres@postgres:5432/scenario_playground"
 TDF_IN_ORIGIN = "https://thedatafoundry.in"
+TDF_IN_API_HOST = "api.thedatafoundry.in"
+TDF_IN_GOOGLE_CALLBACK_URI = "https://api.thedatafoundry.in/api/v1/auth/google/callback"
+TDF_LEGACY_GOOGLE_CALLBACK_URI = "https://api.datawithpranjal.com/api/v1/auth/google/callback"
 
 
 class Settings(BaseSettings):
@@ -16,6 +19,7 @@ class Settings(BaseSettings):
     )
     backend_cors_origin_regex: str | None = None
     tdf_enable_in_origin: bool = False
+    tdf_enable_in_api_callback: bool = False
     admin_api_token: str | None = None
     reporting_api_token: str | None = None
     reporting_admin_email: str = "datawithpranjal@gmail.com"

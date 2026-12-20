@@ -27,6 +27,11 @@ auth_service = AuthService()
 GOOGLE_STATE_COOKIE = "tdf_google_login_state"
 
 
+def _google_callback_kwargs(request: Request) -> dict[str, str]:
+    callback_uri = auth_service.google_callback_uri_for_host(request.headers.get("host"))
+    return {"callback_uri": callback_uri} if callback_uri is not None else {}
+
+
 def bearer_token(authorization: str | None) -> str:
     if not authorization:
         raise HTTPException(status_code=401, detail="Missing authorization header.")
@@ -105,11 +110,15 @@ def logout(authorization: Annotated[str | None, Header()] = None) -> dict[str, b
 @router.get("/api/v1/auth/google/start-url")
 @router.get("/v1/auth/google/start-url")
 def google_start_url(
-    response: Response, return_to: str = "/dashboard", frontend_origin: str | None = None,
+    request: Request, response: Response,
+    return_to: str = "/dashboard", frontend_origin: str | None = None,
 ) -> dict[str, str]:
     response.headers["Cache-Control"] = "no-store"
     try:
-        return {"url": auth_service.google_login_url(return_to=return_to, frontend_origin=frontend_origin)}
+        return {"url": auth_service.google_login_url(
+            return_to=return_to, frontend_origin=frontend_origin,
+            **_google_callback_kwargs(request),
+        )}
     except AuthServiceError as exc:
         raise auth_error_response(exc) from exc
 
@@ -123,11 +132,14 @@ def auth_providers() -> dict[str, bool]:
 @router.get("/api/v1/auth/google/start")
 @router.get("/v1/auth/google/start")
 def google_start(
-    return_to: str = "/dashboard", state: str | None = None,
+    request: Request, return_to: str = "/dashboard", state: str | None = None,
     frontend_origin: str | None = None,
 ) -> RedirectResponse:
     try:
-        url = auth_service.google_login_url(return_to=return_to, state=state, frontend_origin=frontend_origin)
+        url = auth_service.google_login_url(
+            return_to=return_to, state=state, frontend_origin=frontend_origin,
+            **_google_callback_kwargs(request),
+        )
         signed_state = parse_qs(urlparse(url).query)["state"][0]
         response = RedirectResponse(url)
         response.set_cookie(
@@ -176,7 +188,9 @@ def google_callback(
         )
 
     try:
-        session, return_to = auth_service.authenticate_google_callback(code=code, state=state)
+        session, return_to = auth_service.authenticate_google_callback(
+            code=code, state=state, **_google_callback_kwargs(request),
+        )
         user_json = quote(session.user.model_dump_json())
         redirect_url = (
             f"{frontend_origin}/auth/callback"
