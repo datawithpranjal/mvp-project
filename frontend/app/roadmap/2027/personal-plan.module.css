@@ -17,7 +17,7 @@
 .option { border:1px solid var(--guide-line); border-radius:12px; padding:12px; margin-top:10px; }
 .option:has(input:checked) { border-color:var(--guide-accent); background:var(--guide-bg); }
 .option:focus-within { outline:3px solid #eba72c; outline-offset:3px; }
-.card button.primary { background:var(--guide-accent); color:var(--guide-bg); font-weight:700; }
+.card .primary { background:var(--guide-accent); color:var(--guide-bg); font-weight:700; display:inline-block; border-radius:12px; padding:12px 18px; text-decoration:none; min-height:44px; }
 .result { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:24px; }
 .result ol { padding-left:24px; }
 .result li { padding:8px 0; }
@@ -29,4 +29,10 @@
 .feedback { border-top:1px solid var(--guide-line); margin-top:24px; padding-top:18px; }
 .feedback summary { min-height:44px; cursor:pointer; font-weight:700; }
 .notice { border-left:3px solid var(--guide-accent); padding-left:14px; }
+.ratings { display:grid; gap:14px; }
+.ratings .field { grid-template-columns:minmax(160px,1fr) minmax(0,2fr); align-items:center; }
+.questionList { padding-left:24px; }
+.questionList li { margin:12px 0; overflow-wrap:anywhere; }
+.badge { display:inline-block; border:1px solid var(--guide-line); border-radius:7px; padding:1px 7px; font-size:.76rem; margin-left:6px; color:var(--guide-muted); }
+@media(max-width:700px) { .ratings .field { grid-template-columns:1fr; } .card .field select { font-size:.9rem; } }
 @media(max-width:700px) { .card { padding:22px 16px; border-radius:18px; } .intro { display:block; } .grid,.result { grid-template-columns:1fr; gap:18px; } .card fieldset { padding:14px; } .checks { display:grid; } .actions button { max-width:100%; } }

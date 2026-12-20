@@ -6,9 +6,10 @@ import { useEffect, useRef, useState } from "react";
 import { focus, kits, labs, tracks, weeks } from "../../../lib/roadmap-2027";
 import { parseRoadmap2027State, ROADMAP_2027_KEY, roadmap2027Link, type Roadmap2027State } from "../../../lib/roadmap-2027-state";
 import styles from "./roadmap.module.css";
-import { PersonalPlanBuilder, rememberPersonalPlanReturn } from "./personal-plan";
+import { PersonalPlanBuilder, rememberPersonalPlanReturn, StudyPlanPrint, takeStudyProjectReturn } from "./personal-plan";
 import { personalPlanEvent } from "../../../lib/roadmap-personal-events";
 import type { PersonalPlan } from "../../../lib/roadmap-personal-plan";
+import type { StudyPlan } from "../../../lib/roadmap-study-plan";
 
 const finalEvidence = [
   "A runnable repository and one honest résumé bullet identifying this as a personal project.",
@@ -71,6 +72,7 @@ export function RoadmapGuide() {
   const [showWeekOneAnswer, setShowWeekOneAnswer] = useState(false);
   const [returnedToPreview, setReturnedToPreview] = useState(false);
   const [personalPlan, setPersonalPlan] = useState<PersonalPlan | null>(null);
+  const [studyPlan, setStudyPlan] = useState<StudyPlan | null>(null);
   const plan = useRef<HTMLElement>(null);
   const detail = useRef<HTMLElement>(null);
   const firstOption = useRef<HTMLButtonElement>(null);
@@ -81,6 +83,7 @@ export function RoadmapGuide() {
     setSearch(window.location.search);
     setOrigin(window.location.origin);
     const returning = takePreviewReturn();
+    const studyReturning = takeStudyProjectReturn();
     let loaded = parseRoadmap2027State(null);
     let canRead = true;
     try {
@@ -89,7 +92,8 @@ export function RoadmapGuide() {
       canRead = false;
       // Keep visit-only ticks on this matched round trip; readable storage is
       // always authoritative, including edits made in another tab while away.
-      if (returning) loaded = { ...returning.progress, done: [...returning.progress.done], last: [...returning.progress.last] };
+      const fallback = returning ?? studyReturning;
+      if (fallback) loaded = { ...fallback.progress, done: [...fallback.progress.done], last: [...fallback.progress.last] };
     }
     const selectedPath = pathNames.indexOf(new URLSearchParams(window.location.search).get("path") ?? "");
     if (selectedPath >= 0) loaded.track = selectedPath;
@@ -103,6 +107,7 @@ export function RoadmapGuide() {
       setReturnedToPreview(true);
       navigationTarget.current = "preview";
     }
+    if (studyReturning && loaded.track === studyReturning.progress.track && loaded.last[loaded.track] === 0) setShowWeekOneAnswer(studyReturning.open);
     setState(loaded);
     try {
       window.localStorage.setItem(ROADMAP_2027_KEY, JSON.stringify(loaded));
@@ -231,15 +236,12 @@ export function RoadmapGuide() {
       <div className={styles.interactive}>
         <section className={styles.hero}>
           <p className={styles.eyebrow}>DATA ENGINEERING ROADMAP 2027 · NO ACCOUNT NEEDED</p>
-          <h1>One project.<br />Eight weeks of useful practice.</h1>
-          <p>Build a delivery pipeline you can explain, test and recover. Start locally with fictional CSVs, SQL and Python. Take longer when you need to; this is a practice plan, not an employment timeline.</p>
-          <button className={styles.primary} onClick={() => { plan.current?.focus(); plan.current?.scrollIntoView({ block: "start" }); }}>
-            {total ? `Resume week ${week + 1}` : "Choose my path"} ↓
-          </button>
+          <h1>Your data engineering<br />study plan for 2027.</h1>
+          <p>Rate your skills. Set your weekly time. Get topics, a realistic study calendar and practice questions. The free eight-week delivery project stays below, with your saved checklists.</p>
           <Link href="/roadmap">Looking for the 30-exercise Core Path? →</Link>
         </section>
 
-        <PersonalPlanBuilder onStart={startPersonalPlan} onPlan={setPersonalPlan} />
+        <PersonalPlanBuilder onStart={startPersonalPlan} onPlan={setStudyPlan} onLegacy={setPersonalPlan} projectState={state} answerOpen={showWeekOneAnswer} />
 
         <section className={styles.challenge} aria-labelledby="challenge-question">
           <div><p className={styles.eyebrow}>THE 8 PM CHALLENGE · FICTIONAL DATA</p>
@@ -301,6 +303,7 @@ export function RoadmapGuide() {
         <h1>Data Engineering Roadmap 2027</h1><p>The Data Foundry · {tracks[track][0]} · {total}/24 tasks checked · Self-review only</p>
         <p>One fictional delivery project. Work locally with SQL/Python. Times are IST on the same day unless a file includes dates. Checkmarks do not validate skills, create TDF attempts or update account history.</p>
         <p>Return to the native guide: <a href={guideLink(week)}>{guideLink(week)}</a>. Keep this PDF if browser storage is unavailable. File links download fictional CSVs; related labs use their own data.</p>
+        {studyPlan && <StudyPlanPrint plan={studyPlan} />}
         {personalPlan && <div><h2>My personalised starting point</h2><p>{personalPlan.role} · {personalPlan.hours ? `${personalPlan.hours} hours/week; about ${personalPlan.duration} weeks` : "Manual pace"}. Planning targets only, no skill or job guarantee.</p><p>First review: Week {personalPlan.startWeek + 1}. {personalPlan.firstReason}</p><p>Keep: {personalPlan.evidence}</p><p>Target proof: {personalPlan.targetEvidence}</p><p>All eight project blocks follow below; prerequisites still apply.</p></div>}
         {weeks.map((w, i) => <article key={w[1]}><h2>Week {i + 1} — {w[2]}</h2><p>{w[3]}</p>
           {i === 0 && <p><strong>First build action: download tracking.csv and work locally in SQL or Python/SQLite. The SQL lab is an optional warm-up.</strong></p>}

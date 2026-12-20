@@ -1,0 +1,673 @@
+{
+  "sql": {
+    "strong": [
+      {
+        "id": "sql-coding-004",
+        "title": "SQL 4: Latest Order per Customer",
+        "href": "/labs/sql?lab=sql-coding-04-latest-order-per-customer",
+        "isFree": true,
+        "topic": "window basics"
+      },
+      {
+        "id": "sql-coding-008",
+        "title": "SQL 8: Month-over-Month Growth",
+        "href": "/labs/sql?lab=sql-coding-08-month-over-month-growth",
+        "isFree": true,
+        "topic": "metric change"
+      },
+      {
+        "id": "sql-coding-011",
+        "title": "SQL 11: Customers with No Orders",
+        "href": "/labs/sql?lab=sql-coding-11-customers-with-no-orders",
+        "isFree": true,
+        "topic": "anti join"
+      },
+      {
+        "id": "sql-coding-019",
+        "title": "SQL 19: Find Duplicate Business Keys",
+        "href": "/labs/sql?lab=sql-coding-19-find-duplicate-business-keys",
+        "isFree": false,
+        "topic": "data quality"
+      },
+      {
+        "id": "sql-coding-023",
+        "title": "SQL 23: Sessionization with a 30-Minute Gap",
+        "href": "/labs/sql?lab=sql-coding-23-sessionization-with-a-30-minute-gap",
+        "isFree": false,
+        "topic": "sessions"
+      },
+      {
+        "id": "sql-coding-031",
+        "title": "SQL 31: Deduplicate and Keep the Latest Record per Business Key",
+        "href": "/labs/sql?lab=sql-coding-31-deduplicate-and-keep-the-latest-record-per-business-key",
+        "isFree": false,
+        "topic": "deduplication"
+      },
+      {
+        "id": "sql-coding-032",
+        "title": "SQL 32: SCD Type 2 - Find Changed Customer Rows",
+        "href": "/labs/sql?lab=sql-coding-32-scd-type-2-find-changed-customer-rows",
+        "isFree": false,
+        "topic": "history"
+      },
+      {
+        "id": "sql-coding-034",
+        "title": "SQL 34: Incremental Load Using Watermark",
+        "href": "/labs/sql?lab=sql-coding-34-incremental-load-using-watermark",
+        "isFree": false,
+        "topic": "incremental load"
+      },
+      {
+        "id": "sql-coding-035",
+        "title": "SQL 35: Merge Staging into Target by Business Key",
+        "href": "/labs/sql?lab=sql-coding-35-merge-staging-into-target-by-business-key",
+        "isFree": false,
+        "topic": "merge"
+      },
+      {
+        "id": "sql-coding-037",
+        "title": "SQL 37: Late-Arriving Facts That Missed the Correct Date Partition",
+        "href": "/labs/sql?lab=sql-coding-37-late-arriving-facts-that-missed-the-correct-date-partition",
+        "isFree": false,
+        "topic": "late data"
+      },
+      {
+        "id": "sql-coding-039",
+        "title": "SQL 39: Fact Table Missing Dimension Keys by Load Date",
+        "href": "/labs/sql?lab=sql-coding-39-fact-table-missing-dimension-keys-by-load-date",
+        "isFree": false,
+        "topic": "dimensional quality"
+      },
+      {
+        "id": "sql-coding-040",
+        "title": "SQL 40: Current Active SCD Row per Customer",
+        "href": "/labs/sql?lab=sql-coding-40-current-active-scd-row-per-customer",
+        "isFree": false,
+        "topic": "history"
+      }
+    ],
+    "comfortable": [
+      {
+        "id": "sql-coding-012",
+        "title": "SQL 12: Employees Earning Above Department Average",
+        "href": "/labs/sql?lab=sql-coding-12-employees-earning-above-department-average",
+        "isFree": true,
+        "topic": "aggregation"
+      },
+      {
+        "id": "sql-coding-005",
+        "title": "SQL 5: First and Last Order per Customer",
+        "href": "/labs/sql?lab=sql-coding-05-first-and-last-order-per-customer",
+        "isFree": true,
+        "topic": "aggregation"
+      },
+      {
+        "id": "sql-coding-001",
+        "title": "SQL 1: Second Highest Salary",
+        "href": "/labs/sql?lab=sql-coding-01-second-highest-salary",
+        "isFree": true,
+        "topic": "ranking"
+      },
+      {
+        "id": "sql-coding-003",
+        "title": "SQL 3: Top 3 Salaries per Department",
+        "href": "/labs/sql?lab=sql-coding-03-top-3-salaries-per-department",
+        "isFree": true,
+        "topic": "ranking"
+      },
+      {
+        "id": "sql-coding-009",
+        "title": "SQL 9: Rank Cities by Sales with Ties",
+        "href": "/labs/sql?lab=sql-coding-09-rank-cities-by-sales-with-ties",
+        "isFree": true,
+        "topic": "ranking"
+      },
+      {
+        "id": "sql-coding-006",
+        "title": "SQL 6: Running Total by Date",
+        "href": "/labs/sql?lab=sql-coding-06-running-total-by-date",
+        "isFree": true,
+        "topic": "window metrics"
+      },
+      {
+        "id": "sql-coding-007",
+        "title": "SQL 7: 3-Day Moving Average",
+        "href": "/labs/sql?lab=sql-coding-07-3-day-moving-average",
+        "isFree": true,
+        "topic": "window metrics"
+      },
+      {
+        "id": "sql-coding-010",
+        "title": "SQL 10: Top 10 Percent of Customers by Spend",
+        "href": "/labs/sql?lab=sql-coding-10-top-10-percent-of-customers-by-spend",
+        "isFree": true,
+        "topic": "window metrics"
+      },
+      {
+        "id": "sql-coding-013",
+        "title": "SQL 13: Orders with Missing Customer Records",
+        "href": "/labs/sql?lab=sql-coding-13-orders-with-missing-customer-records",
+        "isFree": false,
+        "topic": "join quality"
+      },
+      {
+        "id": "sql-coding-014",
+        "title": "SQL 14: Intersection of Active Users Across Two Months",
+        "href": "/labs/sql?lab=sql-coding-14-intersection-of-active-users-across-two-months",
+        "isFree": false,
+        "topic": "set logic"
+      },
+      {
+        "id": "sql-coding-015",
+        "title": "SQL 15: Customers Who Bought Every Product in a Category",
+        "href": "/labs/sql?lab=sql-coding-15-customers-who-bought-every-product-in-a-category",
+        "isFree": false,
+        "topic": "set logic"
+      },
+      {
+        "id": "sql-coding-016",
+        "title": "SQL 16: Compare Two Tables and Find Added Rows",
+        "href": "/labs/sql?lab=sql-coding-16-compare-two-tables-and-find-added-rows",
+        "isFree": false,
+        "topic": "snapshot comparison"
+      },
+      {
+        "id": "sql-coding-017",
+        "title": "SQL 17: Same-Day Repeat Orders",
+        "href": "/labs/sql?lab=sql-coding-17-same-day-repeat-orders",
+        "isFree": false,
+        "topic": "retention"
+      },
+      {
+        "id": "sql-coding-018",
+        "title": "SQL 18: Orders and Their Immediate Previous Order",
+        "href": "/labs/sql?lab=sql-coding-18-orders-and-their-immediate-previous-order",
+        "isFree": false,
+        "topic": "window metrics"
+      },
+      {
+        "id": "sql-coding-020",
+        "title": "SQL 20: Customers with Orders in Consecutive Months",
+        "href": "/labs/sql?lab=sql-coding-20-customers-with-orders-in-consecutive-months",
+        "isFree": false,
+        "topic": "retention"
+      },
+      {
+        "id": "sql-coding-004",
+        "title": "SQL 4: Latest Order per Customer",
+        "href": "/labs/sql?lab=sql-coding-04-latest-order-per-customer",
+        "isFree": true,
+        "topic": "window basics"
+      },
+      {
+        "id": "sql-coding-008",
+        "title": "SQL 8: Month-over-Month Growth",
+        "href": "/labs/sql?lab=sql-coding-08-month-over-month-growth",
+        "isFree": true,
+        "topic": "metric change"
+      },
+      {
+        "id": "sql-coding-011",
+        "title": "SQL 11: Customers with No Orders",
+        "href": "/labs/sql?lab=sql-coding-11-customers-with-no-orders",
+        "isFree": true,
+        "topic": "anti join"
+      },
+      {
+        "id": "sql-coding-019",
+        "title": "SQL 19: Find Duplicate Business Keys",
+        "href": "/labs/sql?lab=sql-coding-19-find-duplicate-business-keys",
+        "isFree": false,
+        "topic": "data quality"
+      },
+      {
+        "id": "sql-coding-023",
+        "title": "SQL 23: Sessionization with a 30-Minute Gap",
+        "href": "/labs/sql?lab=sql-coding-23-sessionization-with-a-30-minute-gap",
+        "isFree": false,
+        "topic": "sessions"
+      }
+    ],
+    "weak": [
+      {
+        "id": "sql-coding-012",
+        "title": "SQL 12: Employees Earning Above Department Average",
+        "href": "/labs/sql?lab=sql-coding-12-employees-earning-above-department-average",
+        "isFree": true,
+        "topic": "aggregation"
+      },
+      {
+        "id": "sql-coding-005",
+        "title": "SQL 5: First and Last Order per Customer",
+        "href": "/labs/sql?lab=sql-coding-05-first-and-last-order-per-customer",
+        "isFree": true,
+        "topic": "aggregation"
+      },
+      {
+        "id": "sql-coding-001",
+        "title": "SQL 1: Second Highest Salary",
+        "href": "/labs/sql?lab=sql-coding-01-second-highest-salary",
+        "isFree": true,
+        "topic": "ranking"
+      },
+      {
+        "id": "sql-coding-003",
+        "title": "SQL 3: Top 3 Salaries per Department",
+        "href": "/labs/sql?lab=sql-coding-03-top-3-salaries-per-department",
+        "isFree": true,
+        "topic": "ranking"
+      },
+      {
+        "id": "sql-coding-009",
+        "title": "SQL 9: Rank Cities by Sales with Ties",
+        "href": "/labs/sql?lab=sql-coding-09-rank-cities-by-sales-with-ties",
+        "isFree": true,
+        "topic": "ranking"
+      },
+      {
+        "id": "sql-coding-006",
+        "title": "SQL 6: Running Total by Date",
+        "href": "/labs/sql?lab=sql-coding-06-running-total-by-date",
+        "isFree": true,
+        "topic": "window metrics"
+      },
+      {
+        "id": "sql-coding-007",
+        "title": "SQL 7: 3-Day Moving Average",
+        "href": "/labs/sql?lab=sql-coding-07-3-day-moving-average",
+        "isFree": true,
+        "topic": "window metrics"
+      },
+      {
+        "id": "sql-coding-010",
+        "title": "SQL 10: Top 10 Percent of Customers by Spend",
+        "href": "/labs/sql?lab=sql-coding-10-top-10-percent-of-customers-by-spend",
+        "isFree": true,
+        "topic": "window metrics"
+      },
+      {
+        "id": "sql-coding-013",
+        "title": "SQL 13: Orders with Missing Customer Records",
+        "href": "/labs/sql?lab=sql-coding-13-orders-with-missing-customer-records",
+        "isFree": false,
+        "topic": "join quality"
+      },
+      {
+        "id": "sql-coding-014",
+        "title": "SQL 14: Intersection of Active Users Across Two Months",
+        "href": "/labs/sql?lab=sql-coding-14-intersection-of-active-users-across-two-months",
+        "isFree": false,
+        "topic": "set logic"
+      },
+      {
+        "id": "sql-coding-015",
+        "title": "SQL 15: Customers Who Bought Every Product in a Category",
+        "href": "/labs/sql?lab=sql-coding-15-customers-who-bought-every-product-in-a-category",
+        "isFree": false,
+        "topic": "set logic"
+      },
+      {
+        "id": "sql-coding-016",
+        "title": "SQL 16: Compare Two Tables and Find Added Rows",
+        "href": "/labs/sql?lab=sql-coding-16-compare-two-tables-and-find-added-rows",
+        "isFree": false,
+        "topic": "snapshot comparison"
+      },
+      {
+        "id": "sql-coding-017",
+        "title": "SQL 17: Same-Day Repeat Orders",
+        "href": "/labs/sql?lab=sql-coding-17-same-day-repeat-orders",
+        "isFree": false,
+        "topic": "retention"
+      },
+      {
+        "id": "sql-coding-018",
+        "title": "SQL 18: Orders and Their Immediate Previous Order",
+        "href": "/labs/sql?lab=sql-coding-18-orders-and-their-immediate-previous-order",
+        "isFree": false,
+        "topic": "window metrics"
+      },
+      {
+        "id": "sql-coding-020",
+        "title": "SQL 20: Customers with Orders in Consecutive Months",
+        "href": "/labs/sql?lab=sql-coding-20-customers-with-orders-in-consecutive-months",
+        "isFree": false,
+        "topic": "retention"
+      },
+      {
+        "id": "sql-coding-024",
+        "title": "SQL 24: Rolling 7-Day Active Users",
+        "href": "/labs/sql?lab=sql-coding-24-rolling-7-day-active-users",
+        "isFree": false,
+        "topic": "retention"
+      },
+      {
+        "id": "sql-coding-025",
+        "title": "SQL 25: Customers Who Churned (No Orders in Last 90 Days)",
+        "href": "/labs/sql?lab=sql-coding-25-customers-who-churned-no-orders-in-last-90-days",
+        "isFree": false,
+        "topic": "anti join"
+      },
+      {
+        "id": "sql-coding-026",
+        "title": "SQL 26: Repeat Purchase Within 7 Days",
+        "href": "/labs/sql?lab=sql-coding-26-repeat-purchase-within-7-days",
+        "isFree": false,
+        "topic": "retention"
+      },
+      {
+        "id": "sql-coding-027",
+        "title": "SQL 27: Consecutive Login Streaks",
+        "href": "/labs/sql?lab=sql-coding-27-consecutive-login-streaks",
+        "isFree": false,
+        "topic": "retention"
+      },
+      {
+        "id": "sql-coding-028",
+        "title": "SQL 28: Gap Greater Than 30 Days Between Orders",
+        "href": "/labs/sql?lab=sql-coding-28-gap-greater-than-30-days-between-orders",
+        "isFree": false,
+        "topic": "retention"
+      },
+      {
+        "id": "sql-coding-029",
+        "title": "SQL 29: Median Salary",
+        "href": "/labs/sql?lab=sql-coding-29-median-salary",
+        "isFree": false,
+        "topic": "analytics"
+      },
+      {
+        "id": "sql-coding-030",
+        "title": "SQL 30: Pareto 80 Percent Customers",
+        "href": "/labs/sql?lab=sql-coding-30-pareto-80-percent-customers",
+        "isFree": false,
+        "topic": "metrics"
+      },
+      {
+        "id": "sql-coding-021",
+        "title": "SQL 21: Recursive Employee Hierarchy",
+        "href": "/labs/sql?lab=sql-coding-21-recursive-employee-hierarchy",
+        "isFree": false,
+        "topic": "hierarchy"
+      },
+      {
+        "id": "sql-coding-036",
+        "title": "SQL 36: Snapshot Table - Latest Balance per Account",
+        "href": "/labs/sql?lab=sql-coding-36-snapshot-table-latest-balance-per-account",
+        "isFree": false,
+        "topic": "snapshots"
+      },
+      {
+        "id": "sql-coding-038",
+        "title": "SQL 38: Find Changed Rows Between Two Snapshots by Key",
+        "href": "/labs/sql?lab=sql-coding-38-find-changed-rows-between-two-snapshots-by-key",
+        "isFree": false,
+        "topic": "snapshot comparison"
+      }
+    ]
+  },
+  "python": [
+    {
+      "id": "python-foundry-001",
+      "title": "Python 51: Normalize payment statuses for a dashboard",
+      "href": "/labs/python?lab=python-foundry-01-normalize-payment-statuses",
+      "isFree": true,
+      "topic": "Python, Data Quality, Dictionaries"
+    },
+    {
+      "id": "python-foundry-002",
+      "title": "Python 52: Extract failed job IDs from pipeline logs",
+      "href": "/labs/python?lab=python-foundry-02-extract-failed-job-ids",
+      "isFree": true,
+      "topic": "Python, Logs, Regex"
+    },
+    {
+      "id": "python-foundry-003",
+      "title": "Python 53: Deduplicate replayed event IDs",
+      "href": "/labs/python?lab=python-foundry-03-deduplicate-event-ids",
+      "isFree": true,
+      "topic": "Python, Deduplication, Data Quality"
+    },
+    {
+      "id": "python-foundry-004",
+      "title": "Python 54: Build a required-field reject list",
+      "href": "/labs/python?lab=python-foundry-04-find-missing-required-fields",
+      "isFree": true,
+      "topic": "Python, Validation, Data Quality"
+    },
+    {
+      "id": "python-foundry-005",
+      "title": "Python 55: Summarize inventory movements by SKU",
+      "href": "/labs/python?lab=python-foundry-05-summarize-inventory-by-sku",
+      "isFree": true,
+      "topic": "Python, Aggregation, Warehouse"
+    },
+    {
+      "id": "python-foundry-006",
+      "title": "Python 56: Parse partition dates from lake paths",
+      "href": "/labs/python?lab=python-foundry-06-parse-partition-dates",
+      "isFree": true,
+      "topic": "Python, Data Lake, Regex"
+    },
+    {
+      "id": "python-foundry-007",
+      "title": "Python 57: Mask customer emails before logging",
+      "href": "/labs/python?lab=python-foundry-07-mask-customer-emails",
+      "isFree": true,
+      "topic": "Python, Security, Data Quality"
+    },
+    {
+      "id": "python-foundry-008",
+      "title": "Python 58: Calculate pipeline success rate",
+      "href": "/labs/python?lab=python-foundry-08-calculate-success-rate",
+      "isFree": true,
+      "topic": "Python, Monitoring, Metrics"
+    },
+    {
+      "id": "python-foundry-009",
+      "title": "Python 59: Keep latest customer update per key",
+      "href": "/labs/python?lab=python-foundry-09-latest-customer-updates",
+      "isFree": false,
+      "topic": "Python, Watermarking, Deduplication"
+    },
+    {
+      "id": "python-foundry-010",
+      "title": "Python 60: Reconcile source and warehouse snapshot keys",
+      "href": "/labs/python?lab=python-foundry-10-reconcile-snapshot-keys",
+      "isFree": false,
+      "topic": "Python, Reconciliation, Data Quality"
+    },
+    {
+      "id": "python-foundry-011",
+      "title": "Python 61: Sessionize clickstream events by inactivity gap",
+      "href": "/labs/python?lab=python-foundry-11-sessionize-clickstream-events",
+      "isFree": false,
+      "topic": "Python, Streaming, Sessions"
+    },
+    {
+      "id": "python-foundry-012",
+      "title": "Python 62: Detect delayed orchestration jobs",
+      "href": "/labs/python?lab=python-foundry-12-detect-delayed-jobs",
+      "isFree": false,
+      "topic": "Python, Airflow, SLA"
+    }
+  ],
+  "pyspark": [
+    {
+      "id": "pyspark-production-001",
+      "title": "PySpark 1: Daily Rerun Created Duplicate Orders",
+      "href": "/labs/pyspark?lab=pyspark-append-rerun-duplicates",
+      "isFree": true,
+      "topic": "PySpark, Deduplication, Idempotency"
+    },
+    {
+      "id": "pyspark-production-002",
+      "title": "PySpark 2: Python UDF Made Cleanup 8x Slower",
+      "href": "/labs/pyspark?lab=pyspark-python-udf-slow-normalization",
+      "isFree": true,
+      "topic": "PySpark, Performance, UDF"
+    },
+    {
+      "id": "pyspark-production-003",
+      "title": "PySpark 3: One Customer Key Slowed the Join",
+      "href": "/labs/pyspark?lab=pyspark-skewed-customer-join",
+      "isFree": true,
+      "topic": "PySpark, Joins, Skew"
+    },
+    {
+      "id": "pyspark-production-004",
+      "title": "PySpark 4: Hourly Writes Created Thousands of Small Files",
+      "href": "/labs/pyspark?lab=pyspark-small-files-hourly-writes",
+      "isFree": true,
+      "topic": "PySpark, Lakehouse, Performance"
+    },
+    {
+      "id": "pyspark-production-005",
+      "title": "PySpark 5: Cache Everything Made the Job Slower",
+      "href": "/labs/pyspark?lab=pyspark-cache-everything-memory-pressure",
+      "isFree": true,
+      "topic": "PySpark, Performance, Memory"
+    },
+    {
+      "id": "pyspark-production-006",
+      "title": "PySpark 6: collect() Crashed the Driver",
+      "href": "/labs/pyspark?lab=pyspark-driver-collect-oom",
+      "isFree": false,
+      "topic": "PySpark, Driver, Memory"
+    },
+    {
+      "id": "pyspark-production-007",
+      "title": "PySpark 7: dropDuplicates Kept the Wrong Customer Version",
+      "href": "/labs/pyspark?lab=pyspark-window-dedup-latest-record",
+      "isFree": false,
+      "topic": "PySpark, Windows, Deduplication"
+    },
+    {
+      "id": "pyspark-production-008",
+      "title": "PySpark 8: union Corrupted Columns",
+      "href": "/labs/pyspark?lab=pyspark-union-column-order-corruption",
+      "isFree": false,
+      "topic": "PySpark, Schema Drift, Data Quality"
+    },
+    {
+      "id": "pyspark-production-009",
+      "title": "PySpark 9: NULL Join Keys Created a Hot Partition",
+      "href": "/labs/pyspark?lab=pyspark-null-join-key-skew",
+      "isFree": false,
+      "topic": "PySpark, Skew, Data Quality"
+    },
+    {
+      "id": "pyspark-production-010",
+      "title": "PySpark 10: Nested Explode Multiplied Rows",
+      "href": "/labs/pyspark?lab=pyspark-explode-row-count-blowup",
+      "isFree": false,
+      "topic": "PySpark, Explode, Modeling"
+    }
+  ],
+  "modelling": [
+    {
+      "id": "dm-historical-territory-001",
+      "title": "Why did last month’s territory revenue change?",
+      "href": "/labs/data-modelling?lab=dm-historical-territory-001",
+      "isFree": true,
+      "topic": "Fact grain, dimensions and historical reporting"
+    }
+  ],
+  "orchestration": [
+    {
+      "id": "bpl-airflow-001",
+      "title": "DAG Green but Dashboard Wrong",
+      "href": "/scenarios/airflow-green-dashboard-wrong",
+      "isFree": false,
+      "topic": "Airflow, Monitoring, Data Quality, Incident"
+    },
+    {
+      "id": "bpl-airflow-002",
+      "title": "Airflow Retry Reprocessed Same File and Created Duplicates",
+      "href": "/scenarios/airflow-retry-reprocessed-file-duplicates",
+      "isFree": false,
+      "topic": "Airflow, Retries, Idempotency, Duplicates"
+    },
+    {
+      "id": "pdf-scenario-041",
+      "title": "The Green DAG with Bad Data",
+      "href": "/scenarios/the-green-dag-with-bad-data",
+      "isFree": false,
+      "topic": "Airflow, Log Analysis, Airflow and Reliability Scenarios, Tasks succeed but output is incomplete"
+    },
+    {
+      "id": "pdf-scenario-042",
+      "title": "The Backfill Hell",
+      "href": "/scenarios/the-backfill-hell",
+      "isFree": false,
+      "topic": "Airflow, Log Analysis, Airflow and Reliability Scenarios, Historical reruns create duplicates and dependency chaos"
+    }
+  ],
+  "cloud": [
+    {
+      "id": "pdf-v2-scenario-157",
+      "title": "The Cross-Region Egress Bill",
+      "href": "/scenarios/the-cross-region-egress-bill",
+      "isFree": true,
+      "topic": "Cloud Platform, Data Locality And Egress Cost, Production Scenario, Interview Practice"
+    },
+    {
+      "id": "pdf-v2-scenario-161",
+      "title": "The IAM Wildcard Shortcut",
+      "href": "/scenarios/the-iam-wildcard-shortcut",
+      "isFree": false,
+      "topic": "Cloud Platform, Cloud Authorization Design, Production Scenario, Interview Practice"
+    },
+    {
+      "id": "bpl-aws-001",
+      "title": "Bad Partition Strategy by customer_id",
+      "href": "/scenarios/bad-partition-strategy-customer-id",
+      "isFree": false,
+      "topic": "AWS, S3, Partitioning, Lakehouse"
+    },
+    {
+      "id": "pdf-v2-scenario-162",
+      "title": "The KMS Throttle",
+      "href": "/scenarios/the-kms-throttle",
+      "isFree": false,
+      "topic": "Cloud Platform, Encryption Service Scaling, Production Scenario, Interview Practice"
+    }
+  ],
+  "design": [
+    {
+      "id": "system-design-001",
+      "title": "Design an E-commerce Orders Data Platform",
+      "href": "/system-design?case=ecommerce-orders-data-platform",
+      "isFree": true,
+      "topic": "Applied practice"
+    },
+    {
+      "id": "system-design-003",
+      "title": "Design Postgres CDC to Warehouse",
+      "href": "/system-design?case=postgres-cdc-to-warehouse",
+      "isFree": true,
+      "topic": "Applied practice"
+    },
+    {
+      "id": "system-design-004",
+      "title": "Design a Lakehouse for Product Analytics",
+      "href": "/system-design?case=lakehouse-product-analytics",
+      "isFree": true,
+      "topic": "Applied practice"
+    },
+    {
+      "id": "system-design-007",
+      "title": "Design a Data Quality Monitoring System",
+      "href": "/system-design?case=data-quality-monitoring-system",
+      "isFree": false,
+      "topic": "Applied practice"
+    }
+  ],
+  "introSql": {
+    "id": "bpl-sql-001",
+    "title": "Wrong GROUP BY Grain Causing Customer Revenue Inflation",
+    "href": "/scenarios/wrong-group-by-grain-customer-revenue",
+    "isFree": true,
+    "topic": "Introductory grain and grouping"
+  }
+}

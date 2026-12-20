@@ -75,11 +75,11 @@ export default function RoadmapPage() {
             2027 Data Engineering Roadmap
           </h2>
           <p id="roadmap-2027-description" className="mt-2 text-sm leading-5 text-slate-300">
-            Build a delivery pipeline in 8 weeks for free. Start with a five-row CSV in Week 1.
+            Build your free study plan from your skills and weekly time. Keep the eight-week delivery project as hands-on practice.
           </p>
         </div>
         <span id="roadmap-2027-action" className="inline-flex items-center gap-2 self-start rounded-full bg-teal-300 px-4 py-2 text-sm font-semibold text-slate-950 group-hover:bg-teal-200 sm:shrink-0 sm:self-center">
-          Open 2027 roadmap <span aria-hidden="true">→</span>
+          Build my free roadmap <span aria-hidden="true">→</span>
         </span>
       </Link>
 

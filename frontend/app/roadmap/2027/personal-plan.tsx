@@ -1,96 +1,96 @@
 "use client";
-
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { tracks, weeks } from "../../../lib/roadmap-2027";
-import { derivePersonalPlan, emptyPersonalState, hoursOptions, parsePersonalState, PERSONAL_PLAN_KEY, questionSets, roles, skills, timelineOptions, type PersonalPlan, type PersonalState } from "../../../lib/roadmap-personal-plan";
-import { personalPlanEvent } from "../../../lib/roadmap-personal-events";
+import { tracks } from "../../../lib/roadmap-2027";
+import type { Roadmap2027State } from "../../../lib/roadmap-2027-state";
+import { roadmap2027Link } from "../../../lib/roadmap-2027-state";
+import { derivePersonalPlan, parsePersonalState, PERSONAL_PLAN_KEY, type PersonalPlan } from "../../../lib/roadmap-personal-plan";
+import { completeStudyInput, deriveStudyPlan, emptyStudyState, parseStudyState, ratingNames, studyDefinitions, studyGoals, studyHours, studySkills, studyTargets, STUDY_PLAN_KEY, type StudyInput, type StudyItem, type StudyPlan, type StudyState } from "../../../lib/roadmap-study-plan";
+import { studyPlanEvent } from "../../../lib/roadmap-study-events";
 import styles from "./personal-plan.module.css";
+import catalog from "../../../data/roadmap-study-catalog.json";
 
-let currentVisit: { state: PersonalState; visit: boolean } | null = null;
-let previewVisit: { entry: string; url: string; state: PersonalState } | null = null;
-function clearVisitReturn() { previewVisit = null; }
-export function rememberPersonalPlanReturn(entry: string) {
-  previewVisit = currentVisit?.visit ? { entry, url: window.location.href, state: currentVisit.state } : null;
+const topmate = "https://topmate.io/pranjal_patidar/2015371";
+let currentVisit: { state: StudyState; visit: boolean } | null = null;
+let previewVisit: { entry: string; url: string; state: StudyState; focus?: string } | null = null;
+let projectReturn: { entry: string; url: string; progress: Roadmap2027State; open: boolean } | null = null;
+function clearReturn() { previewVisit = null; projectReturn = null; }
+export function takeStudyProjectReturn() { const result = projectReturn?.entry === window.history.state?.tdfRoadmap2027Entry && projectReturn?.url === window.location.href ? projectReturn : null; projectReturn = null; return result; }
+export function rememberPersonalPlanReturn(entry: string) { previewVisit = currentVisit?.visit ? { entry, url: window.location.href, state: currentVisit.state } : null; }
+function rememberPracticeReturn(id: string, progress: Roadmap2027State, open: boolean) {
+  const entry = window.crypto.randomUUID();
+  window.history.replaceState({ ...window.history.state, tdfRoadmap2027Entry: entry }, "", window.location.href);
+  projectReturn = { entry, url: window.location.href, progress: { ...progress, done: [...progress.done], last: [...progress.last] }, open };
+  if (currentVisit) previewVisit = { entry, url: window.location.href, state: currentVisit.state, focus: id };
 }
-
-export function PersonalPlanBuilder({ onStart, onPlan }: { onStart: (track: number, week: number) => void; onPlan: (plan: PersonalPlan | null) => void }) {
-  const [state, setState] = useState<PersonalState>(emptyPersonalState);
+function Resource({ item, search, remember }: { item: StudyItem; search: string; remember: (id: string) => void }) {
+  const id = `study-${item.id}`;
+  return <li><Link prefetch={false} id={id} href={roadmap2027Link(item.href, search)} onNavigate={() => { studyPlanEvent("practice_open", item); remember(id); }}>{item.title}</Link> <span className={styles.badge}>{item.isFree ? "Free" : "Premium"}</span></li>;
+}
+export function StudyPlanPrint({ plan }: { plan: StudyPlan }) {
+  return <div><h2>My personalised study plan · v2</h2><p>{studyGoals[plan.input.goal]} · {plan.input.hours ? `${plan.input.hours}h/week; about ${plan.duration} weeks` : "Manual pace"} · {plan.totalHours} budget hours. Estimates, not deadlines or proof of skill.</p><p>{plan.evidence} {plan.focus}</p><p>First Free practice: <a href={plan.input.ratings.sql === "weak" ? catalog.introSql.href : plan.stages[0].questions.find(q => q.isFree)!.href}>{plan.input.ratings.sql === "weak" ? catalog.introSql.title : plan.stages[0].questions.find(q => q.isFree)!.title}</a>. For foundational SQL, read grouping examples and count IDs in tracking.csv before stretch work.</p><p>Project steps are separate from calendar weeks. Project work is included in these budgets, not added again. Free alternatives remain available; TDF Premium and optional Topmate materials are separate.</p>{plan.stages.map(stage => <article key={stage.skill}><h3>{stage.name} · {stage.hours}h · {stage.questions.length} linked TDF questions</h3><p>Study {stage.study}h / practise {stage.practice}h / review {stage.review}h. {stage.topics}</p><p>{stage.output} {stage.project}</p><p>Free study: <a href={stage.freeHref}>{stage.freeTitle}</a></p><ol>{stage.questions.map(q => <li key={q.id}><a href={q.href}>{q.title}</a> — {q.isFree ? "Free" : "Premium"}</li>)}</ol><p>Optional paid reference: {stage.theory}. <a href={topmate}>Sold separately on Topmate</a>; check your original order first. Not included with TDF Premium.</p></article>)}</div>;
+}
+export function PersonalPlanBuilder({ onStart, onPlan, onLegacy, projectState, answerOpen }: { projectState: Roadmap2027State; answerOpen: boolean; onStart: (track: number, week: number) => void; onPlan: (plan: StudyPlan | null) => void; onLegacy: (plan: PersonalPlan | null) => void }) {
+  const [state, setState] = useState<StudyState>(emptyStudyState);
   const [storage, setStorage] = useState<"loading" | "device" | "visit">("loading");
-  const heading = useRef<HTMLHeadingElement>(null);
-  const focusNext = useRef(false);
-  const started = useRef(false);
-  const readySent = useRef(false);
-  const pendingReady = useRef(false);
-  const { input, stage } = state;
-  const plan = stage === "result" && state.committed ? derivePersonalPlan(state.committed) : null;
+  const [legacy, setLegacy] = useState<PersonalPlan | null>(null);
+  const [search, setSearch] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null), focusNext = useRef(false), started = useRef(false), readySent = useRef(false), pendingReady = useRef(false);
+  const { input, screen } = state;
+  const plan = screen === "result" && state.committed ? deriveStudyPlan(state.committed) : null;
+  const firstQuestion = plan ? plan.input.ratings.sql === "weak" ? catalog.introSql : plan.stages[0].questions.find(q => q.isFree)! : null;
   useEffect(() => {
-    let next = emptyPersonalState();
     const returning = previewVisit?.entry === window.history.state?.tdfRoadmap2027Entry && previewVisit?.url === window.location.href ? previewVisit : null;
-    previewVisit = null;
-    try { next = returning?.state ?? parsePersonalState(window.localStorage.getItem(PERSONAL_PLAN_KEY)); setStorage(returning ? "visit" : "device"); currentVisit = { state: next, visit: Boolean(returning) }; }
-    catch { next = returning?.state ?? next; setStorage("visit"); currentVisit = { state: next, visit: true }; }
-    window.addEventListener("pagehide", clearVisitReturn, { once: true });
-    setState(next);
-    onPlan(next.committed ? derivePersonalPlan(next.committed) : null);
-    return () => window.removeEventListener("pagehide", clearVisitReturn);
-  }, [onPlan]);
-  useEffect(() => {
-    if (focusNext.current) { focusNext.current = false; heading.current?.focus({ preventScroll: true }); heading.current?.scrollIntoView({ block: "start" }); }
-    if (stage === "result" && pendingReady.current && !readySent.current) { readySent.current = true; personalPlanEvent("plan_ready"); }
-    pendingReady.current = false;
-  }, [stage]);
-  function commit(next: PersonalState, focus = false) {
-    focusNext.current = focus;
-    setState(next);
-    onPlan(next.committed ? derivePersonalPlan(next.committed) : null);
-    try { window.localStorage.setItem(PERSONAL_PLAN_KEY, JSON.stringify(next)); setStorage("device"); currentVisit = { state: next, visit: false }; }
-    catch { setStorage("visit"); currentVisit = { state: next, visit: true }; }
+    previewVisit = null; let next = emptyStudyState(), previous: PersonalPlan | null = null, visit = false;
+    try { next = returning?.state ?? parseStudyState(window.localStorage.getItem(STUDY_PLAN_KEY)); visit = Boolean(returning && currentVisit?.visit); const old = parsePersonalState(window.localStorage.getItem(PERSONAL_PLAN_KEY)); previous = old.committed ? derivePersonalPlan(old.committed) : null; } catch { next = returning?.state ?? next; visit = true; }
+    setState(next); setLegacy(previous); setStorage(visit ? "visit" : "device"); setSearch(window.location.search); currentVisit = { state: next, visit };
+    onPlan(next.committed ? deriveStudyPlan(next.committed) : null); onLegacy(next.committed ? null : previous);
+    let frame = 0; if (returning?.focus) frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => { const target = document.getElementById(returning.focus!); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: "center" }); }); });
+    window.addEventListener("pagehide", clearReturn); return () => { cancelAnimationFrame(frame); window.removeEventListener("pagehide", clearReturn); };
+  }, [onPlan, onLegacy]);
+  useEffect(() => { if (focusNext.current) { focusNext.current = false; heading.current?.focus({ preventScroll: true }); heading.current?.scrollIntoView({ block: "start" }); } if (screen === "result" && pendingReady.current && !readySent.current) { readySent.current = true; studyPlanEvent("plan_ready"); } pendingReady.current = false; }, [screen]);
+  function commit(next: StudyState, focus = false) {
+    focusNext.current = focus; setState(next); onPlan(next.committed ? deriveStudyPlan(next.committed) : null); onLegacy(next.committed ? null : legacy);
+    try { window.localStorage.setItem(STUDY_PLAN_KEY, JSON.stringify(next)); setStorage("device"); currentVisit = { state: next, visit: false }; } catch { setStorage("visit"); currentVisit = { state: next, visit: true }; }
   }
-  function reset() {
-    const next = emptyPersonalState();
-    setState(next); onPlan(null); focusNext.current = true;
-    try { window.localStorage.removeItem(PERSONAL_PLAN_KEY); setStorage("device"); currentVisit = { state: next, visit: false }; } catch { setStorage("visit"); currentVisit = { state: next, visit: true }; }
-  }
+  function reset() { const next = emptyStudyState(); setState(next); onPlan(null); onLegacy(legacy); focusNext.current = true; try { window.localStorage.removeItem(STUDY_PLAN_KEY); setStorage("device"); currentVisit = { state: next, visit: false }; } catch { setStorage("visit"); currentVisit = { state: next, visit: true }; } }
   function manual() { document.getElementById("manual-plan")?.focus(); document.getElementById("manual-plan")?.scrollIntoView({ block: "start" }); }
-
+  function edit(values: Partial<StudyInput>) { commit({ ...state, input: { ...input, ...values } }); }
   return <section className={styles.card} aria-labelledby="personal-plan-title">
-    <p className={styles.tag}>Optional · about 3 minutes · no login</p>
-    <h2 id="personal-plan-title" ref={heading} tabIndex={-1} style={{ scrollMarginTop: "7rem" }}>{stage === "intro" ? "Personalise my roadmap" : stage === "preferences" ? "Make room for your starting point." : stage === "questions" ? "Try three small engineering decisions." : "Your starting point. Your pace."}</h2>
-    {stage === "intro" ? <div className={styles.intro}><div><p>Choose your background, time and focus. Try three new fictional cases, then get a free plan with reasons and a first practice action.</p><p className={styles.muted}>No résumé, name or contact details. Answers stay in this browser. This guides practice; it does not certify skills or predict a job.</p></div><button disabled={storage === "loading"} className={styles.primary} onClick={() => { if (!started.current) { started.current = true; personalPlanEvent("assessment_start"); } commit({ ...state, stage: "preferences" }, true); }}>Personalise my roadmap →</button></div> : null}
-    {state.committed && stage !== "result" && <p className={styles.notice}>Previewing changes. Your previous plan remains saved until you create the updated plan. Cancel to restore it.</p>}
-    {stage === "preferences" && <form onSubmit={event => { event.preventDefault(); commit({ ...state, stage: "questions" }, true); }}>
+    <p className={styles.tag}>Free plan · self-rated · no login or quiz</p>
+    <h2 id="personal-plan-title" ref={heading} tabIndex={-1} style={{ scrollMarginTop: "9rem" }}>{screen === "goals" ? "Build your free 2027 roadmap" : screen === "ratings" ? "How comfortable are you with each skill?" : "Your study plan, at your pace."}</h2>
+    {!state.committed && legacy && <aside className={styles.notice}><strong>Your earlier project plan is preserved.</strong><p>Project step {legacy.startWeek + 1} · {legacy.role}. It remains saved until you explicitly build a replacement. Old quiz choices are not used as skill ratings.</p><button onClick={() => onStart(legacy.background, legacy.startWeek)}>Open my earlier project step</button></aside>}
+    {state.committed && screen !== "result" && <p className={styles.notice}>Editing a draft. Your saved study plan is unchanged until Apply. Cancel restores it.</p>}
+    {screen === "goals" && <form onSubmit={e => { e.preventDefault(); if (!started.current) { started.current = true; studyPlanEvent("plan_start"); } commit({ ...state, screen: "ratings" }, true); }}>
+      <p>Choose your goal and available time. Next, rate your skills to get a study calendar, topics and real practice links.</p>
       <div className={styles.grid}>
-        <label className={styles.field}>My background<select value={input.background} onChange={e => commit({ ...state, input: { ...input, background: Number(e.target.value) } })}>{tracks.map(([name], i) => <option key={name} value={i}>{name}</option>)}</select></label>
-        <label className={styles.field}>My target role / focus<select value={input.role} onChange={e => commit({ ...state, input: { ...input, role: Number(e.target.value) } })}>{roles.map((name, i) => <option key={name} value={i}>{name}</option>)}</select></label>
-        <label className={styles.field}>Hours I can practise each week<select value={input.hours} onChange={e => commit({ ...state, input: { ...input, hours: Number(e.target.value) } })}>{hoursOptions.map(n => <option key={n} value={n}>{n ? `${n} hours / week` : "Not sure — pace manually"}</option>)}</select></label>
-        <label className={styles.field}>My target timeline<select value={input.timeline} onChange={e => commit({ ...state, input: { ...input, timeline: Number(e.target.value) } })}>{timelineOptions.map(n => <option key={n} value={n}>{n ? `${n} weeks` : "No target yet"}</option>)}</select></label>
-      </div>
-      <fieldset><legend>Skills I have used — self-reported, optional</legend><div className={styles.checks}>{skills.map((skill, i) => <label key={skill}><input type="checkbox" checked={input.skills.includes(i)} onChange={() => commit({ ...state, input: { ...input, skills: input.skills.includes(i) ? input.skills.filter(s => s !== i) : [...input.skills, i] } })} />{skill}</label>)}</div></fieldset>
-      <p className={styles.muted}>Timeline means a practice target, not a deadline or a promise of employment. All eight project blocks remain available.</p>
-      <button className={styles.primary} type="submit">Try the three cases →</button>
+        <label className={styles.field}>Background / experience<select value={input.background} onChange={e => edit({ background: Number(e.target.value) })}>{tracks.map(([name], i) => <option key={name} value={i}>{name}</option>)}</select></label>
+        <label className={styles.field}>My goal<select value={input.goal} onChange={e => edit({ goal: Number(e.target.value) })}>{studyGoals.map((name, i) => <option key={name} value={i}>{name}</option>)}</select></label>
+        <label className={styles.field}>Hours per week<select value={input.hours} onChange={e => edit({ hours: Number(e.target.value) })}>{studyHours.map(n => <option key={n} value={n}>{n ? `${n} hours` : "Not sure — manual pace"}</option>)}</select></label>
+        <label className={styles.field}>Target timeline · optional<select value={input.target} onChange={e => edit({ target: Number(e.target.value) })}>{studyTargets.map(n => <option key={n} value={n}>{n ? `${n} weeks` : "No deadline"}</option>)}</select></label>
+      </div><div className={styles.actions}><button className={styles.primary} disabled={storage === "loading"}>Next: rate my skills →</button></div>
     </form>}
-    {stage === "questions" && <form onSubmit={event => { event.preventDefault(); if (input.answers.some(a => a === null)) return; pendingReady.current = true; commit({ ...state, stage: "result", committed: { ...input, skills: [...input.skills], answers: [...input.answers] } }, true); }}>
-      {state.committed && <p className={styles.notice}>You have seen feedback. Further attempts are guided practice, not a fresh skill assessment.</p>}
-      <p>Use these new cases, separate from the 8 PM challenge below. Choose one option each. “I haven’t tried this yet” is useful too. Explanations follow your choices.</p>
-      {questionSets[input.variant].map((q, i) => <fieldset key={`${input.variant}-${i}`}><legend>{i + 1}. {q.prompt}</legend>{q.options.map((option, j) => <label className={styles.option} key={option}><input type="radio" name={`case-${i}`} checked={input.answers[i] === j} onChange={() => { const answers = [...input.answers]; answers[i] = j; commit({ ...state, input: { ...input, answers } }); }} />{option}</label>)}</fieldset>)}
-      <p id="case-required" className={styles.muted}>Choose one response for all three cases to create your plan.</p>
-      <button className={styles.primary} type="submit" disabled={input.answers.some(a => a === null)} aria-describedby="case-required">{state.committed ? "Apply updated plan →" : "Create my free plan →"}</button>
+    {screen === "ratings" && <form onSubmit={e => { e.preventDefault(); if (!completeStudyInput(input)) return; pendingReady.current = true; commit({ ...state, screen: "result", committed: { ...input, ratings: { ...input.ratings } } }, true); }}>
+      <p>Self-ratings guide the workload. They are not tested grades. Strong shortens only that subject; foundations in other subjects stay.</p>
+      <div className={styles.ratings}>{studySkills.map(skill => <label className={styles.field} key={skill}>{studyDefinitions[skill].name}<select required value={input.ratings[skill]} onChange={e => edit({ ratings: { ...input.ratings, [skill]: e.target.value } })}><option value="">Choose a level</option>{Object.entries(ratingNames).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>)}</div>
+      <div className={styles.actions}><button type="button" onClick={() => commit({ ...state, screen: "goals" }, true)}>← Goals & time</button><button className={styles.primary}>{state.committed ? "Apply updated study plan →" : "Build my free plan →"}</button></div>
     </form>}
     {plan && <>
-      <p>{tracks[input.background][0]} · {plan.role} · {input.hours ? `${input.hours} hours per week` : "manual pace"}. This is a suggested practice order based on your selections, not a score.</p>
-      <div className={styles.notice}><p>{plan.firstReason}</p><h3>First action: Week {plan.startWeek + 1} — {weeks[plan.startWeek][1]}</h3><p>{plan.startWeek === 0 ? "Download tracking.csv, mark the delivered IDs by hand, then query before and after repeating the final row." : `Review this week’s local task and its kit. Work through Weeks 1–${plan.startWeek} first if their inputs are not ready; every week remains in your plan.`}</p><button className={styles.primary} onClick={() => { personalPlanEvent("practice_open", { week: plan.startWeek }); onStart(input.background, plan.startWeek); }}>Open my first practice step →</button><p><strong>Keep this evidence:</strong> {plan.evidence}</p><p><strong>For your target:</strong> {plan.targetEvidence}</p><p className={styles.muted}>Free local project first. Optional related labs use their own inputs and account rules. The existing Premium investigation preview remains optional after Week 1’s practice.</p></div>
-      <div className={styles.result}><div><h3>What to practise first — and why</h3><ol>{plan.priorities.map(p => <li key={p.gap}><strong>{p.title} · project Week {p.week + 1}{p.needed ? " · practise" : " · verify in code"}</strong><p>{p.reason}</p></li>)}</ol><p className={styles.muted}>First gap wins: duplicate or no SQL → Week 1; visibility → Week 2; no Python → Week 3; recovery → Week 5 then 6. When these are clear, your target selects a proof task. A correct choice shows recognition only. All weeks remain.</p></div>
-        <aside className={styles.pace} aria-label="Estimated practice pace"><strong>{plan.duration ? `About ${plan.duration} weeks at your pace` : "Set your own pace"}</strong><p>{plan.totalHours} initial budget hours: four per project block, split across your available sessions. This is a planning assumption, not observed completion time. Add time for deeper tests and adjust after your first session.</p><p className={styles.notice}>{!plan.duration || !input.timeline ? "Use one evidence item per session and revisit your pace after practice." : plan.tight ? `Your ${input.timeline}-week target is tighter than this estimate. Keep your weekly hours realistic and extend the target; don’t skip the evidence.` : `Your ${input.timeline}-week target leaves room for review. Take longer if the evidence isn’t ready.`}</p><div className={styles.blocks}>{plan.blocks.map(b => <div key={b.week}><span>Project Week {b.week + 1} · {b.hours}h</span><span>{b.targetWeek ? `Target by week ${b.targetWeek}` : "Manual target"}</span></div>)}</div></aside>
-      </div>
-      <details className={styles.feedback}><summary>Review the reasoning behind my case choices</summary>{questionSets[input.variant].map((q, i) => <div key={q.gap}><h3>Case {i + 1} · {input.answers[i] === q.correct ? "Reasoning supported" : "Practise this judgment"}</h3><p>{q.reason}</p></div>)}<p className={styles.muted}>These are finite fictional checks, not proof of mastery. No TDF attempt, result or certificate was created.</p></details>
+      <p>{studyGoals[plan.input.goal]} · {plan.totalHours} budget hours · {plan.duration ? `about ${plan.duration} weeks at ${plan.input.hours}h/week` : "manual pace"}. Planning estimates, not deadlines or a job guarantee.</p>
+      <div className={styles.notice}><h3>Start with SQL · {plan.stages[0].hours} hours · {plan.sqlCount} questions</h3><p>{plan.input.ratings.sql === "weak" ? "Build the foundation before stretch questions: filters, grouping, NULLs and joins. Start with the free grouping lesson and count delivered IDs in tracking.csv." : "Check a mixed problem before adding new tools. Explain a window frame and save a query plus one mistake."}</p><Link prefetch={false} className={styles.primary} href={roadmap2027Link(firstQuestion!.href, search)} onNavigate={() => { const q = firstQuestion!; studyPlanEvent("practice_open", q); rememberPracticeReturn("study-first", projectState, answerOpen); }} id="study-first">Open first Free SQL question →</Link><p>{plan.input.ratings.sql === "weak" ? "The Free warm-up is separate from your 25-question foundation list below." : "Begin with the first Free question in your mixed review list."}</p><p>{plan.evidence}</p><p>{plan.focus}</p><p>{plan.tight ? `Your ${plan.input.target}-week target is short of the ${plan.duration}-week estimate. Extend it or do one evidence item first; don’t compress the work.` : "Adjust after your first study session. More hours do not guarantee faster understanding."}</p></div>
+      <p className={styles.muted}>TDF question badges show current catalogue access. Free samples do not need login where supported; submitting requires a free account. Premium questions keep their existing access rules. Study sources and local project work are free alternatives, so a purchase is not required to follow this plan.</p>
+      <details className={styles.feedback}><summary>My calendar · {plan.duration ? `${plan.duration} target weeks` : "manual sequence"}</summary><p>Spare hours carry into the next subject. The overall total is rounded once. Project work is included in the subject budgets; project step numbers below are not calendar weeks.</p>{plan.calendar.length ? plan.calendar.map(w => <p key={w.week}><strong>Calendar week {w.week}</strong> · {w.stages.map(s => `${s.name} ${s.hours}h`).join(" + ")}</p>) : <p>Follow the subjects in order, one evidence item per session. No finish date is calculated.</p>}</details>
+      {plan.stages.map(stage => <details className={styles.feedback} key={stage.skill} open={stage.skill === "sql"}>
+        <summary>{stage.name} · {stage.hours}h · {stage.questions.length} linked questions {stage.endWeek ? `· calendar weeks ${stage.startWeek}–${stage.endWeek}` : ""} · Free study/project option</summary>
+        <p>{ratingNames[stage.rating]}. Budget: study {stage.study}h, practice {stage.practice}h, review {stage.review}h.</p><p><strong>Study:</strong> {stage.topics}</p><p><a href={stage.skill === "sql" && stage.rating === "strong" ? "https://www.postgresql.org/docs/current/tutorial-window.html" : stage.freeHref} target="_blank" rel="noreferrer">{stage.skill === "sql" && stage.rating === "strong" ? "PostgreSQL: window functions" : stage.freeTitle} ↗ · Free reading</a></p>
+        <p><strong>Keep:</strong> {stage.output}</p><p>{stage.project} <button onClick={() => onStart(plan.input.background, stage.week)}>Open project step {stage.week + 1} ↓</button>{stage.skill === "sql" && <a href="/roadmap-2027/tracking.csv" download> tracking.csv ↓</a>}</p>
+        {stage.skill === "sql" && stage.rating === "weak" && <p className={styles.muted}>Foundation path: begin with SELECT, GROUP BY and JOIN examples in the free reading and local CSV. These {stage.questions.length} TDF questions progress into windows and later stretch work; they are not all beginner or Free.</p>}
+        {Array.from(new Set(stage.questions.map(q => q.topic))).map(topic => <div key={topic}><h4>{topic}</h4><ol className={styles.questionList}>{stage.questions.filter(q => q.topic === topic).map(q => <Resource key={q.id} item={q} search={search} remember={id => rememberPracticeReturn(id, projectState, answerOpen)} />)}</ol></div>)}
+        <p className={styles.muted}>Optional written reference: <strong>{stage.theory}</strong>. <a href={topmate} target="_blank" rel="noreferrer" onClick={() => studyPlanEvent("theory_open")}>Sold separately on Topmate ↗</a>. Not included with TDF Premium. Existing buyers: check your original order before buying again. No PDFs are hosted here.</p>
+      </details>)}
+      <div className={styles.actions}><button onClick={() => commit({ ...state, input: { ...state.committed!, ratings: { ...state.committed!.ratings } }, screen: "goals" }, true)}>Edit my study plan</button><button onClick={() => window.print()}>Print or save plan</button></div>
     </>}
-    <div className={styles.actions}>
-      {state.committed && stage !== "result" && <button onClick={() => commit({ ...state, stage: "result", input: { ...state.committed!, skills: [...state.committed!.skills], answers: [...state.committed!.answers] } }, true)}>Cancel changes — keep previous plan</button>}
-      {stage !== "intro" && stage !== "preferences" && <button onClick={() => commit({ ...state, stage: "preferences" }, true)}>Edit my choices</button>}
-      {stage === "result" && <button onClick={() => commit({ ...state, stage: "questions", input: { ...input, variant: (input.variant + 1) % questionSets.length, answers: [null, null, null] } }, true)}>Retake with different cases</button>}
-      <button onClick={manual}>{stage === "intro" ? "Skip — choose my path manually ↓" : "Use the manual plan ↓"}</button>
-      {stage !== "intro" && <button onClick={reset}>Reset personalisation</button>}
-    </div>
-    <p className={styles.muted} role="status">{storage === "loading" ? "Checking browser storage…" : storage === "visit" ? "Browser storage is unavailable. Your choices work for this visit. Print your finished plan to keep it." : "Saved only in this browser on this site. Other devices and domains keep separate choices."} Reset clears only these choices, preserving project checklists. Optional usage events mark button actions only; answers and skill selections are never sent.</p>
+    <div className={styles.actions}>{state.committed && screen !== "result" && <button onClick={() => commit({ ...state, input: { ...state.committed!, ratings: { ...state.committed!.ratings } }, screen: "result" }, true)}>Cancel — keep saved plan</button>}<button onClick={manual}>Use or resume the eight-week project ↓</button><button onClick={reset}>Reset study plan only</button></div>
+    <p className={styles.muted} role="status">{storage === "loading" ? "Checking browser storage…" : storage === "visit" ? "Storage is unavailable. This plan works for this visit; print it to keep a copy." : "Saved only in this browser on this site."} Ratings, goals and background stay local. Reset leaves the old plan and project checklists intact. Opening a question is not completion.</p>
   </section>;
 }
