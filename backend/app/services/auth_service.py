@@ -14,7 +14,13 @@ from uuid import uuid4
 
 import httpx
 
-from app.core.config import DEFAULT_POSTGRES_URL, get_settings
+from app.core.config import (
+    DEFAULT_POSTGRES_URL,
+    TDF_IN_API_HOST,
+    TDF_IN_GOOGLE_CALLBACK_URI,
+    TDF_LEGACY_GOOGLE_CALLBACK_URI,
+    get_settings,
+)
 from app.schemas.auth import (
     AuthProfileUpdateRequest,
     AuthRequestOtpRequest,
@@ -74,6 +80,10 @@ class AuthService:
         self.google_client_id = settings.google_oauth_client_id
         self.google_client_secret = settings.google_oauth_client_secret
         self.google_redirect_uri = settings.google_oauth_redirect_uri
+        self._in_api_callback_enabled = (
+            settings.tdf_enable_in_api_callback
+            and settings.environment.lower() == "production"
+        )
         self.google_state_secret = (
             settings.google_oauth_state_secret
             or settings.google_oauth_client_secret
@@ -166,6 +176,28 @@ class AuthService:
     def google_is_configured(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret and self.google_redirect_uri)
 
+    def google_callback_uri_for_host(self, request_host: str | None) -> str | None:
+        # The host only selects a fixed constant. Never build a callback URL
+        # from Host/Forwarded input or replace the configured legacy callback.
+        if (
+            self._in_api_callback_enabled
+            and self.google_redirect_uri == TDF_LEGACY_GOOGLE_CALLBACK_URI
+            and request_host == TDF_IN_API_HOST
+        ):
+            return TDF_IN_GOOGLE_CALLBACK_URI
+        return None
+
+    def _google_callback_uri(self, callback_uri: str | None) -> str | None:
+        if callback_uri is None:
+            return self.google_redirect_uri
+        if (
+            not self._in_api_callback_enabled
+            or self.google_redirect_uri != TDF_LEGACY_GOOGLE_CALLBACK_URI
+            or callback_uri != TDF_IN_GOOGLE_CALLBACK_URI
+        ):
+            raise AuthValidationError("Invalid Google callback configuration.")
+        return callback_uri
+
     def google_frontend_origin(self, frontend_origin: str | None = None) -> str:
         origin = self.frontend_base_url if frontend_origin is None else frontend_origin
         if not isinstance(origin, str):
@@ -198,6 +230,7 @@ class AuthService:
     def google_login_url(
         self, return_to: str | None = None, *, state: str | None = None,
         frontend_origin: str | None = None,
+        callback_uri: str | None = None,
     ) -> str:
         if not self.google_client_id or not self.google_client_secret or not self.google_redirect_uri:
             raise AuthValidationError(
@@ -212,7 +245,7 @@ class AuthService:
         query = urlencode(
             {
                 "client_id": self.google_client_id,
-                "redirect_uri": self.google_redirect_uri,
+                "redirect_uri": self._google_callback_uri(callback_uri),
                 "response_type": "code",
                 "scope": "openid email profile",
                 "state": state,
@@ -222,9 +255,15 @@ class AuthService:
         )
         return f"https://accounts.google.com/o/oauth2/v2/auth?{query}"
 
-    def authenticate_google_callback(self, code: str, state: str) -> tuple[AuthSessionResponse, str]:
+    def authenticate_google_callback(
+        self, code: str, state: str, *, callback_uri: str | None = None,
+    ) -> tuple[AuthSessionResponse, str]:
         state_payload = self._parse_google_state(state)
-        user_info = self._fetch_google_user_info(code)
+        user_info = (
+            self._fetch_google_user_info(code)
+            if callback_uri is None
+            else self._fetch_google_user_info(code, callback_uri=callback_uri)
+        )
         email = str(user_info.get("email", "")).strip().lower()
         full_name = str(user_info.get("name") or email).strip()
 
@@ -577,7 +616,9 @@ class AuthService:
             raise AuthUnauthorizedError("Invalid Google login destination. Please restart login.") from exc
         return payload
 
-    def _fetch_google_user_info(self, code: str) -> dict[str, Any]:
+    def _fetch_google_user_info(
+        self, code: str, *, callback_uri: str | None = None,
+    ) -> dict[str, Any]:
         if not self.google_client_id or not self.google_client_secret or not self.google_redirect_uri:
             raise AuthValidationError("Google login is not configured yet.")
 
@@ -588,7 +629,7 @@ class AuthService:
                     "code": code,
                     "client_id": self.google_client_id,
                     "client_secret": self.google_client_secret,
-                    "redirect_uri": self.google_redirect_uri,
+                    "redirect_uri": self._google_callback_uri(callback_uri),
                     "grant_type": "authorization_code",
                 },
                 timeout=10,
