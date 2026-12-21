@@ -226,6 +226,8 @@ def test_real_postgres_replay(flow, tmp_path, monkeypatch):
         with access._postgres_connect() as c:
             c.execute("DELETE FROM premium_access_grants WHERE email=%s", (EMAIL,))
         assert f.send().status_code == 200 and not access.get_access(EMAIL)
+        assert callback().status_code == 409 and not access.get_access(EMAIL)
+        assert len(access.list_purchase_records()) == 2
     finally:
         pg.cleanup()
 
@@ -247,3 +249,41 @@ def test_wrong_signed_in_account(flow):
     )
     assert response.status_code == 400
     flow.access.grant_manual_access.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "case", ["owner", "tag", "authorized", "refunded", "amount", "coupon"]
+)
+def test_callback_rechecks_capture(flow, case):
+    f = flow
+    if case == "owner":
+        f.auth.get_profile.return_value.id = "u2"
+    if case == "tag":
+        f.order["notes"]["tdf_recovery"] = "changed"
+    if case == "authorized":
+        f.payment["status"] = "authorized"
+    if case == "refunded":
+        f.payment["amount_refunded"] = 19900
+    if case == "amount":
+        f.payment["amount"] = 99900
+    if case == "coupon":
+        f.order["notes"]["coupon_code"] = "NEW"
+    r = f.client.post(
+        BASE + "verify-payment",
+        headers={"Authorization": "Bearer demo"},
+        json=dict(
+            razorpay_order_id="order_A1",
+            razorpay_payment_id="pay_P1",
+            razorpay_signature="fixture",
+            billing_interval="monthly",
+            amount_inr=199,
+        ),
+    )
+    assert r.status_code in (400, 409)
+    f.access.grant_manual_access.assert_not_called()
+
+
+def test_empty_coupon_note_omitted_by_provider(flow):
+    del flow.order["notes"]["coupon_code"]
+    assert flow.send().json() == {"status": "processed"}
+    assert flow.access.grant_manual_access.call_args.kwargs["coupon_code"] is None

@@ -75,6 +75,8 @@ class RazorpayService:
 
         try:
             client = razorpay.Client(auth=(self.key_id, self.key_secret))
+            if timeout is None:
+                return client.order.fetch(order_id)
             return client.order.fetch(order_id, timeout=timeout)
         except razorpay_errors.BadRequestError as exc:
             if self._looks_like_auth_failure(exc):
@@ -93,6 +95,8 @@ class RazorpayService:
 
         try:
             client = razorpay.Client(auth=(self.key_id, self.key_secret))
+            if timeout is None:
+                return client.payment.fetch(payment_id)
             return client.payment.fetch(payment_id, timeout=timeout)
         except razorpay_errors.BadRequestError as exc:
             if self._looks_like_auth_failure(exc):

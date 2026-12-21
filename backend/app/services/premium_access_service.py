@@ -372,7 +372,14 @@ class PremiumAccessService:
                     )
                     if recorded_purchase is None:
                         # A prior callback already committed. Never restore a revoked grant.
-                        return {}
+                        cursor.execute(
+                            "SELECT email, plan_label, billing_interval, amount_inr, "
+                            "payment_reference, granted_at, expires_at "
+                            "FROM premium_access_grants WHERE email = %s AND expires_at > NOW()",
+                            (record["email"],),
+                        )
+                        existing = cursor.fetchone()
+                        return dict(zip((col.name for col in cursor.description), existing)) if existing else {}
                     if recorded_purchase["email"] != record["email"]:
                         raise PremiumAccessServiceError(
                             "This payment has already been recorded for another account."

@@ -14,12 +14,13 @@ from app.api.routes.auth import auth_error_response, bearer_token
 from app.core.config import get_settings
 from app.services.auth_service import AuthService, AuthServiceError
 from app.services.coupon_service import (
+    PLAN_CATALOG,
     CouponConfigurationError,
     CouponService,
     CouponValidationError,
 )
 from app.services.premium_access_service import PremiumAccessService, PremiumAccessServiceError
-from app.services.razorpay_recovery import order_tag, recover_capture
+from app.services.razorpay_recovery import RetryRecovery, apply_capture, order_tag, recover_capture
 from app.services.razorpay_service import (
     RazorpayAuthError,
     RazorpayConfigurationError,
@@ -259,6 +260,37 @@ def verify_razorpay_payment(
                 "message": "Payment signature verified.",
             }
 
+        razorpay_order = razorpay_service.fetch_order(payload.razorpay_order_id or "")
+        notes = razorpay_order.get("notes")
+        if isinstance(notes, dict) and notes.get("tdf_recovery"):
+            if (notes.get("customer_email") != profile.email
+                or notes.get("billing_interval") != payload.billing_interval
+                or (notes.get("coupon_code") or "") != (coupon_service.normalize_code(payload.coupon_code) or "")
+                or (payload.amount_inr is not None and payload.amount_inr * 100 != razorpay_order.get("amount"))):
+                raise HTTPException(400, "Order does not match this checkout.")
+            try:
+                payment = razorpay_service.fetch_payment(payload.razorpay_payment_id)
+                grant = apply_capture(
+                    settings.razorpay_webhook_secret, premium_access_service,
+                    razorpay_order, payment, str(profile.id),
+                    payload.razorpay_order_id, payload.razorpay_payment_id,
+                )
+            except (RetryRecovery, RazorpayServiceError, PremiumAccessServiceError):
+                raise HTTPException(409, "Payment confirmation pending. Check your dashboard before paying again.") from None
+            if not grant:
+                raise HTTPException(409, "Payment already recorded. Contact support about access.")
+            amount = payment["amount"] // 100
+            return {
+                "verified": True, "unlocked_premium": True, "email": profile.email,
+                "billing_interval": payload.billing_interval, "plan_label": PLAN_CATALOG[payload.billing_interval]["plan_label"],
+                "original_amount_inr": int(notes["tdf_original"]),
+                "final_amount_inr": amount, "coupon_code": notes.get("coupon_code") or None,
+                "discount_amount_inr": int(notes["tdf_original"]) - amount,
+                "coupon_description": None, "discount_label": None,
+                "granted_at": _isoformat(grant["granted_at"]),
+                "expires_at": _isoformat(grant["expires_at"]),
+            }
+
         quote = coupon_service.quote(
             payload.billing_interval,
             payload.coupon_code,
@@ -270,14 +302,6 @@ def verify_razorpay_payment(
             )
 
         expected_amount_paise = quote.final_amount_inr * 100
-        razorpay_order = razorpay_service.fetch_order(payload.razorpay_order_id or "")
-        notes = razorpay_order.get("notes")
-        if isinstance(notes, dict) and notes.get("tdf_recovery") and (
-            notes.get("customer_email") != profile.email
-            or notes.get("billing_interval") != payload.billing_interval
-            or notes.get("coupon_code") != (quote.coupon_code or "")
-        ):
-            raise HTTPException(status_code=400, detail="Order does not match this checkout.")
         razorpay_payment = razorpay_service.fetch_payment(payload.razorpay_payment_id or "")
         order_amount = int(razorpay_order.get("amount", 0))
         payment_amount = int(razorpay_payment.get("amount", 0))

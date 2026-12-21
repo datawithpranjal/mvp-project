@@ -19,7 +19,7 @@ def order_tag(secret, user_id, notes, amount):
         str(user_id),
         notes["customer_email"],
         notes["billing_interval"],
-        notes["coupon_code"],
+        notes.get("coupon_code") or "",
         notes["tdf_original"],
         amount,
         "INR",
@@ -51,14 +51,32 @@ def recover_capture(event, secret, provider, auth, access):
         return "ignored"  # Includes historical and non-app orders.
     if notes.get("source") != "the-data-foundry-premium":
         return "ignored"
+    if not (
+        type(event.get("created_at")) is int
+        and -300 <= time.time() - event["created_at"] <= 48 * 3600
+        and order.get("amount") == entity.get("amount")
+        and entity.get("currency") == "INR"
+        and entity.get("status") == "captured"
+    ):
+        raise RetryRecovery()
+    account_id = auth.recovery_account_id(notes.get("customer_email"))
+    payment = provider.fetch_payment(pid, timeout=1.5)
+    if payment.get("status") == "refunded" or payment.get("amount_refunded", 0) > 0:
+        return "refund_review"
+    apply_capture(secret, access, order, payment, account_id, oid, pid)
+    return "processed"
+
+
+def apply_capture(secret, access, order, payment, account_id, oid, pid):
+    """Both signed delivery channels must bind to the same account and purchase."""
+    notes = order["notes"]
     term = notes.get("billing_interval")
     email = notes.get("customer_email")
     original = notes.get("tdf_original")
     amount = order.get("amount")
-    created = event.get("created_at")
     if not (
-        type(created) is int
-        and -300 <= time.time() - created <= 48 * 3600
+        secret
+        and notes.get("source") == "the-data-foundry-premium"
         and term in PLAN_CATALOG
         and isinstance(email, str)
         and email
@@ -71,19 +89,13 @@ def recover_capture(event, secret, provider, auth, access):
         and order.get("status") == "paid"
         and order.get("amount_paid") == amount
         and order.get("amount_due") == 0
-        and order.get("currency") == entity.get("currency") == "INR"
-        and entity.get("amount") == amount
-        and entity.get("status") == "captured"
+        and order.get("currency") == "INR"
     ):
         raise RetryRecovery()
-    account_id = auth.recovery_account_id(email)
     if not account_id or not hmac.compare_digest(
         notes["tdf_recovery"], order_tag(secret, account_id, notes, amount)
     ):
         raise RetryRecovery()
-    payment = provider.fetch_payment(pid, timeout=1.5)
-    if payment.get("status") == "refunded" or payment.get("amount_refunded", 0) > 0:
-        return "refund_review"
     if not (
         payment.get("id") == pid
         and payment.get("order_id") == oid
@@ -97,18 +109,17 @@ def recover_capture(event, secret, provider, auth, access):
     ):
         raise RetryRecovery()
     # Honour the signed checkout quote even if the coupon has since expired.
-    access.grant_manual_access(
+    return access.grant_manual_access(
         email=email,
         plan_label=PLAN_CATALOG[term]["plan_label"],
         billing_interval=term,
         amount_inr=amount // 100,
         original_amount_inr=int(original),
         discount_amount_inr=int(original) - amount // 100,
-        coupon_code=notes["coupon_code"] or None,
+        coupon_code=notes.get("coupon_code") or None,
         payment_reference=pid,
         payment_provider="razorpay",
         provider_order_id=oid,
         provider_payment_id=pid,
         recovery_account_id=account_id,
     )
-    return "processed"
