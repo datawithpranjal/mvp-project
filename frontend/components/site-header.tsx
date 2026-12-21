@@ -29,6 +29,12 @@ export function SiteHeader() {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const lastPremiumStatusSyncToken = useRef<string | null>(null);
+  const homeLinks = [
+    ["Practice", "/labs"],
+    ["Roadmap", "/roadmap"],
+    ["Pricing", "/pricing"]
+  ];
+  const isHome = pathname === "/";
   const isPracticeRoute =
     pathname === "/labs" ||
     pathname.startsWith("/labs/") ||
@@ -91,6 +97,13 @@ export function SiteHeader() {
             </p>
           </Link>
 
+          {isHome ? (
+            <nav aria-label="Main" className="hidden items-center gap-8 text-sm font-semibold text-slate-200 lg:flex">
+              {homeLinks.map(([label, href]) => (
+                <Link key={href} href={href} className="py-2 hover:underline">{label}</Link>
+              ))}
+            </nav>
+          ) : (
           <nav className="hidden items-center gap-4 text-sm font-semibold text-slate-300 lg:flex">
             <Link
               href="/scenarios"
@@ -131,6 +144,7 @@ export function SiteHeader() {
               Pricing
             </Link>
           </nav>
+          )}
 
           {currentUser ? (
             <div className="flex shrink-0 items-center justify-end gap-2 sm:gap-3">
@@ -190,14 +204,14 @@ export function SiteHeader() {
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-3">
+            <div className={isHome ? "flex shrink-0 items-center gap-1 sm:gap-3" : "flex items-center gap-3"}>
               <ThemeToggle />
               <button
                 type="button"
                 onClick={() => setIsAuthDialogOpen(true)}
                 className="rounded-full bg-teal-300 px-5 py-2 text-sm font-semibold text-slate-950 transition hover:bg-teal-200"
               >
-                Log in / Sign up
+                {isHome ? "Log in" : "Log in / Sign up"}
               </button>
               <button
                 type="button"
@@ -218,10 +232,8 @@ export function SiteHeader() {
             className="mx-auto grid max-w-7xl grid-cols-2 gap-2 px-4 pb-4 text-sm font-semibold text-slate-300 sm:px-8 lg:hidden"
           >
             {[
-              ["Scenario Playground", "/scenarios"],
-              ["Practice", "/labs"],
-              ["Roadmap", "/roadmap"],
-              ["Pricing", "/pricing"],
+              ...(isHome ? [] : [["Scenario Playground", "/scenarios"]]),
+              ...homeLinks,
               ...(currentUser
                 ? [
                     ["Dashboard", "/dashboard"],
