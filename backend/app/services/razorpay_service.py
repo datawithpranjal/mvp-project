@@ -67,7 +67,7 @@ class RazorpayService:
         except Exception as exc:
             raise RazorpayServiceError(f"Unable to create Razorpay order. {exc}") from exc
 
-    def fetch_order(self, order_id: str) -> dict[str, Any]:
+    def fetch_order(self, order_id: str, *, timeout: float | None = None) -> dict[str, Any]:
         if not order_id:
             raise RazorpayValidationError("Razorpay order id is required.")
         if not self.key_id or not self.key_secret:
@@ -75,7 +75,7 @@ class RazorpayService:
 
         try:
             client = razorpay.Client(auth=(self.key_id, self.key_secret))
-            return client.order.fetch(order_id)
+            return client.order.fetch(order_id, timeout=timeout)
         except razorpay_errors.BadRequestError as exc:
             if self._looks_like_auth_failure(exc):
                 raise RazorpayAuthError("Razorpay authentication failed.") from exc
@@ -85,7 +85,7 @@ class RazorpayService:
         except Exception as exc:
             raise RazorpayServiceError(f"Unable to fetch Razorpay order. {exc}") from exc
 
-    def fetch_payment(self, payment_id: str) -> dict[str, Any]:
+    def fetch_payment(self, payment_id: str, *, timeout: float | None = None) -> dict[str, Any]:
         if not payment_id:
             raise RazorpayValidationError("Razorpay payment id is required.")
         if not self.key_id or not self.key_secret:
@@ -93,7 +93,7 @@ class RazorpayService:
 
         try:
             client = razorpay.Client(auth=(self.key_id, self.key_secret))
-            return client.payment.fetch(payment_id)
+            return client.payment.fetch(payment_id, timeout=timeout)
         except razorpay_errors.BadRequestError as exc:
             if self._looks_like_auth_failure(exc):
                 raise RazorpayAuthError("Razorpay authentication failed.") from exc

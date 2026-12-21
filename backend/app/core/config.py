@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     google_oauth_redirect_uri: str | None = None
     google_oauth_state_secret: str | None = None
     google_oauth_frontend_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    razorpay_webhook_secret: str | None = None
     razorpay_key_id: str | None = None
     razorpay_key_secret: str | None = None
     ai_evaluation_provider: Literal["openai", "gemini"] = "openai"

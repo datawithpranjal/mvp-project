@@ -39,6 +39,7 @@ class PremiumAccessService:
         provider_payment_id: str | None = None,
         currency: str = "INR",
         purchase_status: str = "paid",
+        recovery_account_id: str | None = None,
     ) -> dict[str, Any]:
         granted_at = datetime.now(timezone.utc)
         record = {
@@ -63,7 +64,7 @@ class PremiumAccessService:
         )
 
         if self.postgres_url:
-            return self._postgres_grant(record, purchase_record)
+            return self._postgres_grant(record, purchase_record, recovery_account_id)
 
         recorded_purchase = self._record_memory_purchase_record(purchase_record)
         grant_record = self._grant_from_purchase_record(recorded_purchase)
@@ -346,16 +347,32 @@ class PremiumAccessService:
         self,
         record: dict[str, Any],
         purchase_record: dict[str, Any],
+        recovery_account_id: str | None = None,
     ) -> dict[str, Any]:
         try:
             with self._postgres_connect() as connection:
                 with connection.cursor() as cursor:
-                    self._ensure_schema(cursor)
-                    self._ensure_purchase_record_schema(cursor)
+                    if recovery_account_id is None:
+                        self._ensure_schema(cursor)
+                        self._ensure_purchase_record_schema(cursor)
+                    else:
+                        # Match the existing callback's grants-before-purchases lock order.
+                        # Otherwise its schema check can deadlock with a concurrent delivery.
+                        cursor.execute("SET LOCAL lock_timeout = '2s'")
+                        cursor.execute("LOCK TABLE premium_access_grants IN ROW EXCLUSIVE MODE")
+                        cursor.execute(
+                            "SELECT id FROM playground_users WHERE email = %s FOR SHARE",
+                            (record["email"],),
+                        )
+                        owner = cursor.fetchone()
+                        if not owner or str(owner[0]) != recovery_account_id:
+                            raise PremiumAccessServiceError("Recovery account changed.")
                     recorded_purchase = self._postgres_insert_purchase_record(
-                        cursor,
-                        purchase_record,
+                        cursor, purchase_record, skip_duplicate=recovery_account_id is not None,
                     )
+                    if recorded_purchase is None:
+                        # A prior callback already committed. Never restore a revoked grant.
+                        return {}
                     if recorded_purchase["email"] != record["email"]:
                         raise PremiumAccessServiceError(
                             "This payment has already been recorded for another account."
@@ -419,7 +436,8 @@ class PremiumAccessService:
         self,
         cursor: Any,
         record: dict[str, Any],
-    ) -> dict[str, Any]:
+        *, skip_duplicate: bool = False,
+    ) -> dict[str, Any] | None:
         cursor.execute(
             """
             INSERT INTO premium_purchase_records (
@@ -458,6 +476,8 @@ class PremiumAccessService:
             ),
         )
         row = cursor.fetchone()
+        if row is None and skip_duplicate:
+            return None
         if row is None:
             cursor.execute(
                 """

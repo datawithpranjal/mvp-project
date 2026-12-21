@@ -1,8 +1,13 @@
+import hashlib
+import hmac
+import json
+import logging
 import secrets
 import time
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Request
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.api.routes.auth import auth_error_response, bearer_token
@@ -14,6 +19,7 @@ from app.services.coupon_service import (
     CouponValidationError,
 )
 from app.services.premium_access_service import PremiumAccessService, PremiumAccessServiceError
+from app.services.razorpay_recovery import order_tag, recover_capture
 from app.services.razorpay_service import (
     RazorpayAuthError,
     RazorpayConfigurationError,
@@ -163,6 +169,11 @@ def create_razorpay_order(
                 }
             )
 
+        secret = settings.razorpay_webhook_secret
+        if quote and secret and payload.currency == "INR":
+            notes["tdf_original"] = str(quote.original_amount_inr)
+            notes["tdf_recovery"] = order_tag(secret, profile.id, notes, amount_paise)
+
         if amount_paise is None:
             raise RazorpayValidationError("Amount is required to create a Razorpay order.")
 
@@ -260,6 +271,13 @@ def verify_razorpay_payment(
 
         expected_amount_paise = quote.final_amount_inr * 100
         razorpay_order = razorpay_service.fetch_order(payload.razorpay_order_id or "")
+        notes = razorpay_order.get("notes")
+        if isinstance(notes, dict) and notes.get("tdf_recovery") and (
+            notes.get("customer_email") != profile.email
+            or notes.get("billing_interval") != payload.billing_interval
+            or notes.get("coupon_code") != (quote.coupon_code or "")
+        ):
+            raise HTTPException(status_code=400, detail="Order does not match this checkout.")
         razorpay_payment = razorpay_service.fetch_payment(payload.razorpay_payment_id or "")
         order_amount = int(razorpay_order.get("amount", 0))
         payment_amount = int(razorpay_payment.get("amount", 0))
@@ -494,3 +512,35 @@ def _require_admin_token(x_admin_token: str | None) -> None:
         settings.admin_api_token,
     ):
         raise HTTPException(status_code=401, detail="Invalid admin token.")
+
+@router.post("/api/v1/premium/razorpay/webhook")
+async def razorpay_webhook(request: Request):
+    secret = settings.razorpay_webhook_secret
+    if not secret:
+        raise HTTPException(503, "Recovery is disabled.")
+    signature = request.headers.get("x-razorpay-signature", "")
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > 262144:
+            raise HTTPException(413, "Payload too large.")
+        raw.extend(chunk)
+    digest = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    if not signature.isascii() or not hmac.compare_digest(digest, signature):
+        raise HTTPException(401, "Invalid webhook signature.")
+    try:
+        event = json.loads(raw)
+        if not isinstance(event, dict):
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(400, "Invalid webhook body.") from None
+    try:
+        status = await run_in_threadpool(
+            recover_capture, event, secret, razorpay_service, auth_service, premium_access_service
+        )
+    except Exception:
+        # Do not expose customer data or upstream errors. Non-2xx asks for redelivery.
+        logging.getLogger(__name__).warning("Payment recovery pending reconciliation")
+        raise HTTPException(503, "Recovery pending.") from None
+    if status == "refund_review":
+        logging.getLogger(__name__).warning("Refunded payment needs reconciliation")
+    return {"status": status}

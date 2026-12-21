@@ -156,6 +156,15 @@ class AuthService:
             user=self._profile_from_row(updated_user),
         )
 
+    def recovery_account_id(self, email: str) -> str | None:
+        if not self.postgres_url:
+            return None
+        with self._postgres_connect() as connection:
+            row = connection.execute(
+                "SELECT id FROM playground_users WHERE email = %s", (email,)
+            ).fetchone()
+        return str(row[0]) if row else None
+
     def get_profile(self, token: str) -> AuthUserProfile:
         user = self._get_user_by_session(token, self._now())
         if not user:
