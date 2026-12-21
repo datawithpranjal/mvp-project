@@ -1,6 +1,9 @@
+import { tdfMetadata } from "../../../lib/public-seo";
 import Link from "next/link";
 
 import { BrowserCodingLab } from "../../../components/labs/BrowserCodingLab";
+
+export const metadata = tdfMetadata("/labs/python");
 
 export default function PythonLabPage() {
   return (

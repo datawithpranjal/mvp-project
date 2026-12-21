@@ -1,4 +1,7 @@
+import { tdfMetadata } from "../../lib/public-seo";
 import { BrokenPipelineLab } from "../../components/scenarios/BrokenPipelineLab";
+
+export const metadata = tdfMetadata("/scenarios");
 
 export default function ScenariosPage() {
   return (

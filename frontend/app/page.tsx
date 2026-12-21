@@ -1,8 +1,11 @@
+import { tdfMetadata } from "../lib/public-seo";
 import Link from "next/link";
 import { TrackedLink } from "../components/tracked-link";
 import { BRAND } from "../lib/product";
 import { getRecommendedScenarioSlug } from "../lib/scenarios";
 import styles from "./home.module.css";
+
+export const metadata = tdfMetadata("/");
 
 const otherPractice = [
   {

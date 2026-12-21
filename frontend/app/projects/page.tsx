@@ -1,4 +1,7 @@
+import { tdfMetadata } from "../../lib/public-seo";
 import Link from "next/link";
+
+export const metadata = tdfMetadata("/projects");
 
 export default function ProjectsPage() {
   return (

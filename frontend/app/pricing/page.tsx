@@ -1,3 +1,4 @@
+import { tdfMetadata } from "../../lib/public-seo";
 import Link from "next/link";
 
 import { PricingCheckout, PricingPlanLink } from "./pricing-checkout";
@@ -40,6 +41,8 @@ const FAQ_ITEMS = [
       "If activation cannot be completed, contact support with your payment reference. Refund and access requests are reviewed individually under our access and activation policy."
   }
 ];
+
+export const metadata = tdfMetadata("/pricing");
 
 export default function PricingPage() {
   const codingLabs = getCodingLabs();

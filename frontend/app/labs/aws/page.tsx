@@ -1,6 +1,9 @@
+import { tdfMetadata } from "../../../lib/public-seo";
 import Link from "next/link";
 
 import { OperationsDecisionLab } from "../../../components/labs/OperationsDecisionLab";
+
+export const metadata = tdfMetadata("/labs/aws");
 
 export default function AwsLabPage() {
   return (

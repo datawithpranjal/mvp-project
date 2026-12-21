@@ -66,7 +66,7 @@ export function RoadmapGuide() {
   const [state, setState] = useState<Roadmap2027State>(() => parseRoadmap2027State(null));
   const [saved, setSaved] = useState<"loading" | "device" | "visit">("loading");
   const [search, setSearch] = useState("");
-  const [origin, setOrigin] = useState("https://datawithpranjal.com");
+  const [origin, setOrigin] = useState("https://thedatafoundry.in");
   const [round, setRound] = useState(0);
   const [choice, setChoice] = useState<number | null>(null);
   const [showWeekOneAnswer, setShowWeekOneAnswer] = useState(false);
