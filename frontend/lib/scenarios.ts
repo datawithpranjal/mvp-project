@@ -191,7 +191,7 @@ export const BROKEN_PIPELINE_SCENARIOS: Scenario[] = [
     schema:
       "orders(order_id, customer_id, order_status, order_amount, order_date)\ncustomers(customer_id, customer_name)",
     sampleInput:
-      "orders\n1, 101, COMPLETED, 120, 2026-05-01\n2, 101, CANCELLED, 80, 2026-05-01\n3, 101, COMPLETED, 30, 2026-05-02\n4, 102, COMPLETED, 50, 2026-05-02",
+      "orders\n1, 101, COMPLETED, 120, 2026-05-01\n2, 101, CANCELLED, 80, 2026-05-01\n3, 101, COMPLETED, 30, 2026-05-02\n4, 102, COMPLETED, 50, 2026-05-02\n5, 103, CANCELLED, 40, 2026-05-03",
     brokenCode:
       "SELECT\n  c.customer_id,\n  c.customer_name,\n  o.order_status,\n  SUM(o.order_amount) AS revenue\nFROM customers c\nJOIN orders o ON c.customer_id = o.customer_id\nGROUP BY 1, 2, 3;",
     expectedOutput:
