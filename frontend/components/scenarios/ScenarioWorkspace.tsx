@@ -532,6 +532,8 @@ export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: Scen
         interviewAnswer,
         selectedDiagnosisId
       );
+      // A later edit needs the timestamp from this save before switching days.
+      if (challengeDirtyEdit.current?.slug === scenario.slug && challengeDirtyEdit.current.answer === draft) challengeDirtyEdit.current = null;
       setProgress(summarizeScenarioProgress(nextProgress, scenario.slug));
       const authToken = getAuthToken();
       if (!authToken) {
@@ -795,6 +797,8 @@ export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: Scen
     const draftIsCurrent = () => !recoveryEnabled || (draftScope !== null && isCurrentAttemptScope(draftScope));
     const draft = scenario.scenarioType === "mcq" ? selectedOptionId : answer;
     const nextProgress = saveScenarioDraft(scenario.slug, draft, interviewAnswer, selectedDiagnosisId);
+    // A later edit needs the timestamp from this save before switching days.
+    if (challengeDirtyEdit.current?.slug === scenario.slug && challengeDirtyEdit.current.answer === draft) challengeDirtyEdit.current = null;
     setProgress(summarizeScenarioProgress(nextProgress, scenario.slug));
     const authToken = getAuthToken();
     if (!authToken) {
