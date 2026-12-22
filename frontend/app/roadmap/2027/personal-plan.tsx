@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { StudyDownload } from "../../../components/study-download";
 import { useEffect, useRef, useState } from "react";
 import { tracks } from "../../../lib/roadmap-2027";
 import type { Roadmap2027State } from "../../../lib/roadmap-2027-state";
@@ -91,7 +92,7 @@ export function PersonalPlanBuilder({ onStart, onPlan, onLegacy, projectState, a
   function manual() { document.getElementById("manual-plan")?.focus(); document.getElementById("manual-plan")?.scrollIntoView({ block: "start" }); }
   function edit(values: Partial<StudyInput>) { commit({ ...state, input: { ...input, ...values } }); }
   return <section className={styles.card} aria-labelledby="personal-plan-title">
-    <p className={styles.tag}>Free plan · self-rated · no login or quiz</p>
+    <p className={styles.tag}>Free plan · no sign-in to customise</p>
     <h2 id="personal-plan-title" ref={heading} tabIndex={-1} style={{ scrollMarginTop: "9rem" }}>{screen === "goals" ? "Build your free 2027 roadmap" : screen === "ratings" ? "How comfortable are you with each skill?" : "Your study plan, at your pace."}</h2>
     {!state.committed && legacy && <aside className={styles.notice}><strong>Your earlier project plan is preserved.</strong><p>Project step {legacy.startWeek + 1} · {legacy.role}. It remains saved until you explicitly build a replacement. Old quiz choices are not used as skill ratings.</p><button onClick={() => onStart(legacy.background, legacy.startWeek)}>Open my earlier project step</button></aside>}
     {state.committed && screen !== "result" && <p className={styles.notice}>Editing a draft. Your saved study plan is unchanged until Apply. Cancel restores it.</p>}
@@ -122,9 +123,9 @@ export function PersonalPlanBuilder({ onStart, onPlan, onLegacy, projectState, a
         {Array.from(new Set(stage.questions.map(q => q.topic))).map(topic => <div key={topic}><h4>{topic}</h4><ol className={styles.questionList}>{stage.questions.filter(q => q.topic === topic).map(q => <Resource key={q.id} item={q} search={search} remember={id => rememberPracticeReturn(id, projectState, answerOpen)} />)}</ol></div>)}
         <p className={styles.muted}>Optional written reference: <strong>{stage.theory}</strong>. <a href={topmate} target="_blank" rel="noreferrer" onClick={() => studyPlanEvent("theory_open")}>Sold separately on Topmate ↗</a>. Not included with TDF Premium. Existing buyers: check your original order before buying again. No PDFs are hosted here.</p>
       </details>)}
-      <div className={styles.actions}><button onClick={() => commit({ ...state, input: { ...state.committed!, ratings: { ...state.committed!.ratings } }, screen: "goals" }, true)}>Edit my study plan</button><button onClick={() => window.print()}>Print or save plan</button></div>
+      <div className={styles.actions}><button onClick={() => commit({ ...state, input: { ...state.committed!, ratings: { ...state.committed!.ratings } }, screen: "goals" }, true)}>Edit my study plan</button><StudyDownload kind="pdf" /></div>
     </>}
     <div className={styles.actions}>{state.committed && screen !== "result" && <button onClick={() => commit({ ...state, input: { ...state.committed!, ratings: { ...state.committed!.ratings } }, screen: "result" }, true)}>Cancel — keep saved plan</button>}<button onClick={manual}>Use or resume the eight-week project ↓</button><button onClick={reset}>Reset study plan only</button></div>
-    <p className={styles.muted} role="status">{storage === "loading" ? "Checking browser storage…" : storage === "visit" ? "Storage is unavailable. This plan works for this visit; print it to keep a copy." : "Saved only in this browser on this site."} Ratings, goals and background stay local. Reset leaves the old plan and project checklists intact. Opening a question is not completion.</p>
+    <p className={styles.muted} role="status">{storage === "loading" ? "Checking browser storage…" : storage === "visit" ? "Storage is unavailable. Keep this tab open and use email sign-in to save a PDF." : "Saved only in this browser on this site."} Ratings, goals and background stay local. Reset leaves the old plan and project checklists intact. Opening a question is not completion.</p>
   </section>;
 }

@@ -4,6 +4,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import Response
 
 from app.api.routes.auth import router as auth_router
+from app.api.routes.research import router as research_router
 from app.api.routes.ai_evaluation import router as ai_evaluation_router
 from app.api.routes.content_audit import router as content_audit_router
 from app.api.routes.email_capture import router as email_capture_router
@@ -53,6 +54,7 @@ app.add_middleware(
 )
 app.include_router(health_router)
 app.include_router(auth_router)
+app.include_router(research_router)
 app.include_router(ai_evaluation_router)
 app.include_router(content_audit_router)
 app.include_router(email_capture_router)

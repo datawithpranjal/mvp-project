@@ -8,9 +8,10 @@ import { OriginalSiteDraftHelp, useTheDataFoundryInOrigin } from "./original-sit
 interface AuthDialogProps {
   isOpen: boolean;
   onClose: () => void;
+  download?: { title: string; description: string; onSuccess: () => void };
 }
 
-export function AuthDialog({ isOpen, onClose }: AuthDialogProps) {
+export function AuthDialog({ isOpen, onClose, download }: AuthDialogProps) {
   const isTheDataFoundryIn = useTheDataFoundryInOrigin();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -59,11 +60,11 @@ export function AuthDialog({ isOpen, onClose }: AuthDialogProps) {
         onClick={(event) => event.stopPropagation()}
       >
         <AuthForm
-          title="Access The Data Foundry"
-          description={isTheDataFoundryIn === null ? "Continue securely." : isTheDataFoundryIn
+          title={download?.title ?? "Access The Data Foundry"}
+          description={download?.description ?? (isTheDataFoundryIn === null ? "Continue securely." : isTheDataFoundryIn
             ? "You may need to sign in again here. Use the same email for progress saved to your account."
-            : "Continue securely. Your draft stays with you, and you can pick up where you left off."}
-          onSuccess={onClose}
+            : "Continue securely. Your draft stays with you, and you can pick up where you left off.")}
+          onSuccess={download?.onSuccess ?? onClose}
         />
         <OriginalSiteDraftHelp />
         <button type="button" aria-label="Close sign-in" onClick={() => { clearAuthIntent(); onClose(); }} className="absolute right-2 top-2 rounded-full px-3 py-1 text-lg text-slate-300 hover:bg-slate-800">×</button>

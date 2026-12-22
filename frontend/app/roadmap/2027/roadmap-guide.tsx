@@ -1,5 +1,6 @@
 "use client";
 
+import { StudyDownload } from "../../../components/study-download";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -235,9 +236,9 @@ export function RoadmapGuide() {
     <main className={styles.page}>
       <div className={styles.interactive}>
         <section className={styles.hero}>
-          <p className={styles.eyebrow}>DATA ENGINEERING ROADMAP 2027 · NO ACCOUNT NEEDED</p>
+          <p className={styles.eyebrow}>DATA ENGINEERING ROADMAP 2027 · FREE TO CUSTOMISE</p>
           <h1>Your data engineering<br />study plan for 2027.</h1>
-          <p>Rate your skills. Set your weekly time. Get topics, a realistic study calendar and practice questions. The free eight-week delivery project stays below, with your saved checklists.</p>
+          <p>Rate your skills. Set your weekly time. Get topics, a realistic study calendar and practice questions. Customise without signing in. Sign in free to save a PDF.</p>
           <Link href="/roadmap">Looking for the 30-exercise Core Path? →</Link>
         </section>
 
@@ -266,7 +267,7 @@ export function RoadmapGuide() {
           <p className={styles.eyebrow}>YOUR 8-WEEK PLAN · LOCAL PROJECT</p><h2 id="plan-title">Choose where you’re starting.</h2>
           <div className={styles.tracks} role="group" aria-label="Choose your background">{tracks.map(([name], i) => <button key={name} aria-pressed={track === i} onClick={() => chooseTrack(i)}>{name}</button>)}</div>
           <p>{tracks[track][1]}</p>
-          <div className={styles.saveNotice} role="status"><strong>{saved === "loading" ? "Checking browser storage…" : saved === "device" ? "Saved in this browser" : "This visit only"}</strong><span>{saved === "visit" ? "Browser storage is unavailable. Keep working in this visit; print your plan to keep a copy." : "Each path keeps its own checklist and last week on this device."} Your checkmarks are self-review, separate from TDF lab results and account history.</span></div>
+          <div className={styles.saveNotice} role="status"><strong>{saved === "loading" ? "Checking browser storage…" : saved === "device" ? "Saved in this browser" : "This visit only"}</strong><span>{saved === "visit" ? "Browser storage is unavailable. Keep this tab open and use email sign-in to print your plan." : "Each path keeps its own checklist and last week on this device."} Your checkmarks are self-review, separate from TDF lab results and account history.</span></div>
           <div className={styles.board}>
             <aside className={styles.weekList} aria-label="Project weeks"><p aria-live="polite"><strong>{total} / 24 tasks checked</strong></p>
               <nav aria-label="Choose a project week">{weeks.map((w, i) => <button key={w[1]} aria-current={week === i ? "step" : undefined} onClick={() => go(i)}><span>{String(i + 1).padStart(2, "0")}</span>{w[1]}<small>{count(i)}/3</small></button>)}</nav>
@@ -295,10 +296,11 @@ export function RoadmapGuide() {
             </article>
           </div>
           {total === 24 && <p role="status">All 24 tasks checked for your own review. Keep the evidence and revisit anything you cannot explain; this is not a TDF validation or certificate.</p>}
-          <div className={styles.footer}><button className={styles.primary} onClick={() => window.print()}>Print or save plan as PDF</button><Link href="/roadmap">Explore the 30-exercise Core Path →</Link></div>
+          <div className={styles.footer}><StudyDownload kind="pdf" className={styles.primary} /><Link href="/roadmap">Explore the 30-exercise Core Path →</Link></div>
         </section>
       </div>
 
+      <p className={styles.printHelp}>To print your free roadmap, choose Download roadmap PDF on the roadmap page and sign in.</p>
       <section className={styles.printPlan} aria-label="Printable selected plan">
         <h1>Data Engineering Roadmap 2027</h1><p>The Data Foundry · {tracks[track][0]} · {total}/24 tasks checked · Self-review only</p>
         <p>One fictional delivery project. Work locally with SQL/Python. Times are IST on the same day unless a file includes dates. Checkmarks do not validate skills, create TDF attempts or update account history.</p>
