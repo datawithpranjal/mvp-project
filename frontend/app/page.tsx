@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { TrackedLink } from "../components/tracked-link";
 import { tdfMetadata } from "../lib/public-seo";
-import { getRecommendedScenarioSlug } from "../lib/scenarios";
+import { HomeChallengeStart, HomeChallengeSummary } from "../components/free-sql-challenge/SqlChallenge";
 import { RevenuePreview } from "./revenue-preview";
 import styles from "./home.module.css";
 
@@ -27,14 +27,11 @@ export default function HomePage() {
               Debug broken SQL, trace PySpark failures and defend your decisions in an interview. Start with a revenue report that counts cancelled orders.
             </p>
             <div className={styles.actions}>
-              <TrackedLink id="homepage-primary-start" href={`/scenarios/${getRecommendedScenarioSlug()}`}
-                event="homepage_start_clicked" eventPayload={{ destination: "first_free_scenario" }}
-                aria-describedby="free-sql-account" className={styles.primary}>
-                Try the free SQL scenario <span aria-hidden="true">→</span>
-              </TrackedLink>
+              <HomeChallengeStart className={styles.primary} />
               <Link href="/roadmap/2027#personal-plan-title" className={styles.secondary}>Build my roadmap</Link>
             </div>
             <p id="free-sql-account" className={styles.account}>Run the sample without signing in. Submit with a free account.</p>
+            <HomeChallengeSummary />
             <a href="https://www.youtube.com/channel/UCUTDd3ieNmKDtHu4VJAsNZA" className={styles.founder}>
               <Image priority src="/pranjal.png" width={52} height={52} alt="" />
               <span><strong>Built by Pranjal</strong>Senior Data Engineer · Data with Pranjal <span aria-hidden="true">↗</span></span>

@@ -1,5 +1,7 @@
 "use client";
 
+import { CHALLENGE_KEY } from "../../lib/free-sql-challenge";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -699,7 +701,9 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   useEffect(() => {
-    const syncAuth = () => {
+    const syncAuth = (event: Event) => {
+      // A challenge update in a different tab must not rehydrate an editor mid-keystroke.
+      if (event instanceof StorageEvent && event.key?.startsWith(CHALLENGE_KEY + ":")) return;
       clearSyncFeedback();
       const userId = getCurrentUser()?.id;
       if (feedbackUserIdRef.current !== userId) {

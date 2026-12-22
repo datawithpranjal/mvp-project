@@ -1,0 +1,17 @@
+.intro {min-width:0;color:var(--text)}
+.intro h1 {font-size:clamp(22px,2.5vw,34px);font-weight:700;line-height:1.2;margin:12px 0}
+.intro>p {max-width:850px;line-height:1.5;margin:10px 0}
+.eyebrow {font-weight:700;font-size:12px;color:var(--accent);letter-spacing:.08em}
+.days {display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.days a,.actions :is(a,button) {min-height:44px;display:inline-flex;align-items:center;padding:10px 14px;border:1px solid var(--line);border-radius:12px;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.days [aria-current] {border-color:var(--accent);color:var(--accent)}
+.note {font-size:13px!important;line-height:1.5;color:var(--muted);margin:8px 0}
+.actions {display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.actions :is(button,a):first-child {background:var(--accent);color:var(--bg-1)}
+.actions :disabled {opacity:.5;cursor:wait}
+.intro :is(button,a):focus-visible,.feedback :is(button,a):focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+.feedback {margin:16px 0;min-width:0;scroll-margin-top:110px}
+.recovery {border:1px solid var(--line);padding:18px;border-radius:20px;margin-top:10px;line-height:1.6}
+@media(max-width:640px){.wide{display:none}.intro h1{font-size:24px}.intro>p{font-size:14px}.days{gap:6px;margin:8px 0}.days a{padding:8px 12px}.actions{margin:10px 0}.note{font-size:12px!important}}
+
+.feedback:focus {outline:2px solid var(--accent);outline-offset:3px}

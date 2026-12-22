@@ -63,6 +63,9 @@ import { AttemptSaveRecovery, type AttemptSaveScope, type AttemptSaveStatus } fr
 import { ScenarioChooser, ScenarioChooserBoundary } from "./ScenarioChooser";
 import { selectChooserScenario } from "../../lib/scenario-chooser";
 import type { PremiumEntitlementStatus } from "../../lib/use-premium-entitlement";
+import { CHALLENGE_KEY, challengeDay, ownsDisplayedSample } from "../../lib/free-sql-challenge";
+import { ChallengeIntro, ChallengeFeedback } from "../free-sql-challenge/SqlChallenge";
+import { useChallenge } from "../free-sql-challenge/use-challenge";
 
 interface ScenarioWorkspaceProps {
   scenario: Scenario;
@@ -104,6 +107,9 @@ daily_sales = (
 
 export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: ScenarioWorkspaceProps) {
   const router = useRouter();
+  const sqlDay = challengeDay(scenario);
+  const challengeSession = useChallenge();
+  const HeaderNavigation = sqlDay ? "details" : "div";
   const [referenceTab, setReferenceTab] = useState<"task" | "data" | "broken">("task");
   const [workspaceStep, setWorkspaceStep] = useState<"fix" | "explain" | "review">("fix");
   const [mobileReferenceOpen, setMobileReferenceOpen] = useState(false);
@@ -130,6 +136,8 @@ export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: Scen
   const [sqlSampleError, setSqlSampleError] = useState<{ kind: "query_error" | "unavailable"; message: string } | null>(null);
   const sqlSampleButtonRef = useRef<HTMLButtonElement>(null);
   const sqlRetryFocusRequested = useRef(false);
+  const challengeFeedbackRequested = useRef(false);
+  const challengeDirtyEdit = useRef<{ slug: string; token: string | null; userId: string | null; epoch: number; revision: number; answer: string; baseSavedAt: string | null } | null>(null);
   const [pysparkExecution, setPysparkExecution] = useState<PysparkValidationResponse | null>(null);
   const [isValidationChecking, setIsChecking] = useState(false);
   const [isSqlSampleChecking, setIsSqlSampleChecking] = useState(false);
@@ -138,7 +146,7 @@ export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: Scen
   const sqlEditorRevision = useRef(0);
   const fixEditorExitArmed = useRef(false);
   const fixEditorKeyboardHelpId = useId();
-  const fixEditorKeyboardExitEnabled = scenario.id === "bpl-sql-003" && workspaceStep === "fix";
+  const fixEditorKeyboardExitEnabled = Boolean(sqlDay) && workspaceStep === "fix";
   const mobileComparisonEnabled = scenario.id === "bpl-sql-003";
   const [referenceViewportNarrow, setReferenceViewportNarrow] = useState(false);
   const referenceDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -189,6 +197,7 @@ export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: Scen
     setSqlSampleResult(null);
     setSqlSampleError(null);
     sqlRetryFocusRequested.current = false;
+    challengeFeedbackRequested.current = false;
     setDraftMessage((message) => typeof message === "string" ? message : null);
   }, []);
 
@@ -251,6 +260,13 @@ export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: Scen
   }, [useReferenceDialog, mobileReferenceOpen]);
 
   function editAnswer(nextAnswer: string) {
+    if (sqlDay && nextAnswer !== answer) {
+      challengeSession.store.update(sqlDay.day, "edit");
+      const token = getAuthToken(), userId = getCurrentUser()?.id ?? null, pending = challengeDirtyEdit.current;
+      challengeDirtyEdit.current = { slug: scenario.slug, token, userId, epoch: authEpoch,
+        revision: sqlEditorRevision.current + 1, answer: nextAnswer,
+        baseSavedAt: pending && pending.slug === scenario.slug && pending.token === token && pending.userId === userId && pending.epoch === authEpoch ? pending.baseSavedAt : getScenarioProgress(scenario.slug).draftSavedAt };
+    }
     replaceEditorAnswer(nextAnswer);
     setSqlExecution(null);
     setPysparkExecution(null);
@@ -288,7 +304,9 @@ export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: Scen
   });
 
   useEffect(() => {
-    const syncAuth = () => {
+    const syncAuth = (event: Event) => {
+      // A challenge update in a different tab must not rehydrate an editor mid-keystroke.
+      if (event instanceof StorageEvent && event.key?.startsWith(CHALLENGE_KEY + ":")) return;
       if (attemptSaverRef.current!.setScope(readAttemptScope())) {
         pendingAttemptRef.current = { slug: "", answer: "", key: "" };
         setIsChecking(false);
@@ -596,10 +614,50 @@ export function ScenarioWorkspace({ scenario, premiumStatus = "checking" }: Scen
   }, []);
   const isRevenueGrainScenario =
     scenario.id === "bpl-sql-001" && scenario.slug === "wrong-group-by-grain-customer-revenue";
-  const showFreeSqlJump = isRevenueGrainScenario && scenario.isFree && canRunSql;
+  const showFreeSqlJump = !sqlDay && isRevenueGrainScenario && scenario.isFree && canRunSql;
   const showPaymentsSqlJump =
-    scenario.id === "bpl-sql-003" && scenario.slug === "duplicate-revenue-payments-refunds-join" &&
+    !sqlDay && scenario.id === "bpl-sql-003" && scenario.slug === "duplicate-revenue-payments-refunds-join" &&
     scenario.isFree && canRunSql && workspaceStep === "fix";
+  const displayedChallengeSample = sqlDay && sqlSampleResult?.result === sqlExecution && ownsDisplayedSample(sqlSampleResult, {
+    scenario, answer, revision: sqlEditorRevision.current, ownerEpoch: authEpoch, ownerToken: getAuthToken()
+  }, isChecking) ? sqlSampleResult : null;
+  useEffect(() => {
+    if (sqlDay && challengeSession.ready && persistenceReady && hydratedScenarioSlug === scenario.slug) challengeSession.store.update(sqlDay.day, "open");
+  }, [sqlDay, challengeSession.ready, challengeSession.store, authEpoch, persistenceReady, hydratedScenarioSlug, scenario.slug]);
+  useEffect(() => {
+    // Passive effect runs after the current comparison is committed; never credit a start/submission/old result.
+    if (sqlDay && displayedChallengeSample?.result.passed) challengeSession.store.update(sqlDay.day, "match");
+  }, [sqlDay, displayedChallengeSample, challengeSession.store]);
+  useLayoutEffect(() => {
+    if (!challengeFeedbackRequested.current || isChecking || (!displayedChallengeSample && !sqlSampleError)) return;
+    challengeFeedbackRequested.current = false;
+    const feedback = document.getElementById("sql-challenge-feedback");
+    feedback?.focus({ preventScroll: true }); feedback?.scrollIntoView({ block: "start" });
+  }, [isChecking, displayedChallengeSample, sqlSampleError]);
+  function runChallengeSample() {
+    if (isChecking || !persistenceReady || hydratedScenarioSlug !== scenario.slug) return;
+    challengeFeedbackRequested.current = true;
+    setWorkspaceStep("fix"); void runSampleCheck();
+  }
+  function saveBeforeChallengeNavigation() {
+    const dirty = challengeDirtyEdit.current;
+    if (!dirty || !persistenceReady || hydratedScenarioSlug !== scenario.slug || dirty.slug !== scenario.slug ||
+        dirty.epoch !== authEpoch || dirty.token !== getAuthToken() || dirty.userId !== (getCurrentUser()?.id ?? null) ||
+        dirty.revision !== sqlEditorRevision.current || dirty.answer !== answer) return;
+    challengeDirtyEdit.current = null;
+    const saved = getScenarioProgress(scenario.slug);
+    // Existing debounce may already have saved it, or another tab may own a newer draft.
+    if (saved.draftAnswer === answer || saved.draftSavedAt !== dirty.baseSavedAt) return;
+    // Flush only the actual pending edit locally. No extra server request on navigation.
+    saveScenarioDraft(scenario.slug, answer, interviewAnswer, selectedDiagnosisId);
+  }
+  function returnToChallengeEditor() {
+    setWorkspaceStep("fix");
+    requestAnimationFrame(() => {
+      const editor = document.getElementById("scenario-answer");
+      editor?.focus({ preventScroll: true }); editor?.scrollIntoView({ block: "center" });
+    });
+  }
   const currentRevenueSample =
     isRevenueGrainScenario && scenario.isFree && !isChecking && sqlExecution?.passed &&
     sqlSampleResult?.result === sqlExecution && sqlSampleResult.answer === answer &&
@@ -1170,7 +1228,7 @@ Impact: ${scenario.incident.impact}`
         });
       } catch (error) {
         if (!ownsSample()) return;
-        if (scenario.id === "bpl-sql-003" && !authSession.authToken) {
+        if (sqlDay || (scenario.id === "bpl-sql-003" && !authSession.authToken)) {
           setSqlSampleError({
             kind: error instanceof BrowserSqlError ? error.kind : "unavailable",
             message: error instanceof Error ? error.message : "The query could not be run."
@@ -1348,9 +1406,12 @@ Impact: ${scenario.incident.impact}`
 
   return (
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <header className="mb-3 rounded-[2rem] border border-slate-800 bg-slate-950/45 p-4 sm:mb-5 sm:p-6">
+      <header id={sqlDay ? "sql-challenge-task" : undefined} tabIndex={sqlDay ? -1 : undefined} className="mb-3 scroll-mt-28 rounded-[2rem] border border-slate-800 bg-slate-950/45 p-4 sm:mb-5 sm:p-6">
+        {sqlDay ? <ChallengeIntro day={sqlDay} beforeNavigate={saveBeforeChallengeNavigation} edit={returnToChallengeEditor} run={
+          <button ref={sqlSampleButtonRef} id="sql-challenge-run" type="button" onClick={runChallengeSample} disabled={isChecking || !persistenceReady || hydratedScenarioSlug !== scenario.slug} aria-describedby="sql-challenge-access">{isSqlSampleChecking ? "Checking sample…" : "Run sample"}</button>
+        } /> : null}
         <div className="flex flex-col justify-between gap-3 sm:gap-5 xl:flex-row xl:items-start">
-          <div className="min-w-0">
+          <div className="min-w-0" hidden={Boolean(sqlDay)}>
             <div className="flex flex-wrap items-center gap-2">
               <PracticeStatusBadge status={scenarioStatus} labels={{ done: "Practice recorded" }} />
               <div className="hidden flex-wrap items-center gap-2 sm:flex">
@@ -1390,7 +1451,8 @@ Impact: ${scenario.incident.impact}`
               </div>
             ) : null}
           </div>
-          <div className="flex w-full shrink-0 flex-col gap-2 xl:w-80">
+          <HeaderNavigation className={sqlDay ? "w-full text-sm" : "flex w-full shrink-0 flex-col gap-2 xl:w-80"}>
+          {sqlDay ? <summary className="cursor-pointer py-2 text-slate-300">Other scenarios and navigation</summary> : null}
           <ScenarioChooserBoundary>
             <ScenarioChooser current={scenario} catalog={allScenarios} onSelect={(slug) => {
               selectChooserScenario(scenario.slug, slug, () => {
@@ -1402,9 +1464,13 @@ Impact: ${scenario.incident.impact}`
             <button type="button" onClick={goToPreviousScenario} disabled={!previousScenario} className="rounded-full border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 disabled:cursor-not-allowed disabled:text-slate-600">← Previous</button>
             <button type="button" onClick={goToNextScenario} disabled={!nextScenario} className="rounded-full border border-teal-300/30 px-4 py-2 text-sm font-semibold text-teal-100 disabled:cursor-not-allowed disabled:border-slate-700 disabled:text-slate-600">Next →</button>
           </div>
-          </div>
+          </HeaderNavigation>
         </div>
       </header>
+
+      {sqlDay && (displayedChallengeSample || sqlSampleError) ? <ChallengeFeedback day={sqlDay} beforeNavigate={saveBeforeChallengeNavigation} matched={Boolean(displayedChallengeSample?.result.passed)} edit={returnToChallengeEditor} retry={runChallengeSample} busy={isChecking} checked={Boolean(displayedChallengeSample)}>
+        {displayedChallengeSample ? <ScenarioSqlResultPanel result={displayedChallengeSample.result} mobileComparison={mobileComparisonEnabled} /> : <div role="status" className="rounded-2xl border border-amber-300/30 p-4"><h2 className="font-semibold">{sqlSampleError?.kind === "query_error" ? "Your query could not run" : "SQL checker unavailable. Your query hasn’t been checked."}</h2><p>{sqlSampleError?.kind === "query_error" ? sqlSampleError.message : "Your draft is still here. Try the sample again when the checker is available."}</p></div>}
+      </ChallengeFeedback> : null}
 
       {mobileReferenceOpen && !useReferenceDialog ? (
         <button
@@ -1590,7 +1656,7 @@ Impact: ${scenario.incident.impact}`
                 </button>
                 <PracticeStatusBadge status={scenarioStatus} labels={{ done: "Practice recorded" }} />
               </div>
-              {scenario.slug === "wrong-group-by-grain-customer-revenue" ? (
+              {!sqlDay && scenario.slug === "wrong-group-by-grain-customer-revenue" ? (
                 <section aria-label="Free practice" className="rounded-2xl border border-teal-300/20 bg-teal-300/5 p-4">
                   <p className="text-sm font-semibold text-teal-200">Free practice</p>
                   <p className="mt-2 text-sm leading-[21px] text-slate-300">Run the visible SQL sample without signing in. A free account is required to submit for evaluation. Signing in does not require buying Premium.</p>
@@ -1621,8 +1687,10 @@ Impact: ${scenario.incident.impact}`
             <div className="p-4 sm:p-6">
               {workspaceStep === "fix" ? (
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-200">Your attempt</p>
-                  <h2 className="mt-2 text-xl font-semibold text-slate-50 sm:text-2xl">{promptLabel}</h2>
+                  {sqlDay ? <label htmlFor="scenario-answer" className="text-sm font-semibold text-slate-200">Your SQL · Day {sqlDay.day}</label> : <>
+                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-200">Your attempt</p>
+                    <h2 className="mt-2 text-xl font-semibold text-slate-50 sm:text-2xl">{promptLabel}</h2>
+                  </>}
                   {!showPaymentsSqlJump ? <p className="mt-2 hidden text-sm leading-6 text-slate-400 sm:block">{canRunSql ? "Write the corrected query, then run it against the visible source and target data." : canRunPyspark ? "Create daily_sales or fixed_daily_sales, then run the visible sample before submitting." : "Work from the task and data contract. A partial attempt is better practice than revealing the model answer first."}</p> : null}
                   {scenario.scenarioType === "mcq" ? (
                     <div className="mt-5 grid gap-3">
@@ -1639,7 +1707,7 @@ Impact: ${scenario.incident.impact}`
                     </div>
                   ) : (
                     <textarea
-                      id={scenario.id === "bpl-sql-001" && scenario.slug === "wrong-group-by-grain-customer-revenue" ? "scenario-answer" : undefined}
+                      id={sqlDay ? "scenario-answer" : undefined}
                       value={answer}
                       onChange={(event) => editAnswer(event.target.value)}
                       aria-describedby={fixEditorKeyboardExitEnabled ? fixEditorKeyboardHelpId : undefined}
@@ -1764,7 +1832,7 @@ Impact: ${scenario.incident.impact}`
                     <button type="button" onClick={saveDraft} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-teal-300/40">Save draft</button>
                     <button type="button" onClick={revealHint} disabled={hintsRevealed >= scenario.hints.length} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:border-amber-300/40 disabled:opacity-40">Show hint</button>
                     {workspaceStep === "fix" && canRunSql ? <button type="button" onClick={copySchema} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200">Copy schema</button> : null}
-                    {workspaceStep === "fix" && (canRunSql || canRunPyspark) ? <button ref={sqlSampleButtonRef} id={showPaymentsSqlJump ? "payments-sql-run-sample" : undefined} aria-describedby={showPaymentsSqlJump ? "payments-sql-start-access" : undefined} type="button" onClick={runSampleCheck} disabled={isChecking} className={`rounded-full border border-teal-300/35 px-4 py-2.5 text-sm font-semibold text-teal-100 disabled:opacity-50${showPaymentsSqlJump ? " scroll-mt-28 focus:outline focus:outline-2 focus:outline-offset-4 focus:outline-[color:var(--accent)]" : ""}`}>Run sample</button> : null}
+                    {workspaceStep === "fix" && (canRunSql || canRunPyspark) ? <button ref={sqlDay ? undefined : sqlSampleButtonRef} id={sqlDay ? "sql-challenge-run-editor" : showPaymentsSqlJump ? "payments-sql-run-sample" : undefined} aria-describedby={showPaymentsSqlJump ? "payments-sql-start-access" : undefined} type="button" onClick={sqlDay ? runChallengeSample : runSampleCheck} disabled={isChecking} className={`rounded-full border border-teal-300/35 px-4 py-2.5 text-sm font-semibold text-teal-100 disabled:opacity-50${showPaymentsSqlJump ? " scroll-mt-28 focus:outline focus:outline-2 focus:outline-offset-4 focus:outline-[color:var(--accent)]" : ""}`}>Run sample</button> : null}
                     {workspaceStep === "fix" ? <button type="button" onClick={() => setWorkspaceStep("explain")} className="rounded-full bg-teal-300 px-5 py-2.5 text-sm font-semibold text-slate-950">Continue to explain</button> : null}
                     {workspaceStep === "explain" ? <button type="button" onClick={checkAnswer} disabled={isChecking || (recoveryEnabled && attemptSaverRef.current!.hasPending())} className="rounded-full bg-teal-300 px-5 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-60">{isChecking ? "Submitting..." : submitLabel}</button> : null}
                     {workspaceStep === "review" ? <button type="button" onClick={() => setWorkspaceStep("fix")} className="rounded-full border border-slate-700 px-4 py-2.5 text-sm font-semibold text-slate-200">Edit answer</button> : null}
@@ -1785,7 +1853,7 @@ Impact: ${scenario.incident.impact}`
             </div>
           </section>
 
-          {sqlSampleError ? (
+          {!sqlDay && sqlSampleError ? (
             <section role="status" className="rounded-[2rem] border border-amber-300/30 bg-amber-300/10 p-6">
               <h3 className="text-base font-semibold text-amber-100">
                 {sqlSampleError.kind === "unavailable" ? "SQL checker unavailable. Your query hasn’t been checked." : "Your query could not run."}
@@ -1798,15 +1866,15 @@ Impact: ${scenario.incident.impact}`
               ) : null}
             </section>
           ) : null}
-          {sqlExecution ? <ScenarioSqlResultPanel result={sqlExecution} mobileComparison={mobileComparisonEnabled} /> : null}
-          {freeSqlFollowUp ? (
+          {sqlExecution && !displayedChallengeSample ? <ScenarioSqlResultPanel result={sqlExecution} mobileComparison={mobileComparisonEnabled} /> : null}
+          {!sqlDay && freeSqlFollowUp ? (
             <section aria-labelledby="free-sql-follow-up-title" className="rounded-3xl border border-teal-300/25 bg-teal-300/5 p-5">
               <h3 id="free-sql-follow-up-title" className="text-lg font-semibold text-slate-50">Next free practice: keep every active customer</h3>
               <p className="mt-2 text-sm leading-6 text-slate-300">The revenue exercise focuses on customer-level totals. This follow-up adds a different check: keeping every active customer, even with no click for the selected campaign.</p>
               <Link href={`/scenarios/${freeSqlFollowUp.slug}`} className="mt-4 inline-flex text-sm font-semibold leading-6 text-teal-200 underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[color:var(--accent)]">Practise LEFT JOIN</Link>
             </section>
           ) : null}
-          {isRevenueGrainScenario && sqlExecution && !sqlExecution.passed ? (
+          {!sqlDay && isRevenueGrainScenario && sqlExecution && !sqlExecution.passed ? (
             <section aria-label="Free SQL sample recovery" className="rounded-3xl border border-slate-700 p-5">
               <div className="rounded-2xl border border-teal-300/25 bg-teal-300/5 p-4">
                 <p className="text-sm font-semibold leading-6 text-slate-100">Keep working on this free example: correct your query and rerun the visible sample. Premium is optional.</p>
