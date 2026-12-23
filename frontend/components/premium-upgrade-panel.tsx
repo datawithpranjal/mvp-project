@@ -144,6 +144,13 @@ function formatTimestamp(value: string): string {
   }).format(new Date(value));
 }
 
+// Payment verification belongs to the original session. Its receipt must never
+// overwrite another account's local access, even if the user switches tabs.
+function isCheckoutOwner(token: string, email: string) {
+  return token === getAuthToken() &&
+    getCurrentUser()?.email.trim().toLowerCase() === email.trim().toLowerCase();
+}
+
 export function PremiumUpgradePanel({
   title,
   description,
@@ -167,6 +174,10 @@ export function PremiumUpgradePanel({
   const checkedSession = useRef<string | null>(null);
   const couponRequest = useRef<symbol | null>(null);
   const orderRequest = useRef<symbol | null>(null);
+
+  useLayoutEffect(() => {
+    setCouponCode("");
+  }, [currentUser?.id]);
 
   useLayoutEffect(() => {
     setCouponQuote(null);
@@ -334,7 +345,7 @@ export function PremiumUpgradePanel({
         email: currentUser.email,
         source: `premium-razorpay-${activePlan.id}`,
       });
-      if (orderRequest.current !== request) return;
+      if (orderRequest.current !== request || !isCheckoutOwner(token, currentUser.email)) return;
 
       const order = await createRazorpayOrder(token, {
         billing_interval: activePlan.id,
@@ -346,7 +357,7 @@ export function PremiumUpgradePanel({
       }
 
       await loadRazorpayCheckout();
-      if (orderRequest.current !== request) return;
+      if (orderRequest.current !== request || !isCheckoutOwner(token, currentUser.email)) return;
 
       trackEvent("payment_started", {
         plan: activePlan.id,
@@ -404,6 +415,7 @@ export function PremiumUpgradePanel({
                 plan_label: verification.plan_label,
                 payment_method: "razorpay"
               };
+              if (!isCheckoutOwner(token, premiumRecord.email)) return resolve();
               savePremiumAccess(premiumRecord);
               let confirmedAccess = premiumRecord;
               try {
@@ -412,6 +424,7 @@ export function PremiumUpgradePanel({
               } catch {
                 // The verification response already confirms the grant. The next page load retries status.
               }
+              if (!isCheckoutOwner(token, confirmedAccess.email)) return resolve();
               setPremiumAccessState(confirmedAccess);
               setCheckoutSuccess(
                 "Payment verified. Premium access is now active on your account."
@@ -480,6 +493,7 @@ export function PremiumUpgradePanel({
         coupon_code: couponQuote.coupon_code ?? undefined
       });
 
+      if (!isCheckoutOwner(token, currentUser.email)) return;
       if (!response.unlocked_premium) {
         throw new Error("Coupon unlock is pending review. Please contact support.");
       }
@@ -494,6 +508,7 @@ export function PremiumUpgradePanel({
         plan_label: response.plan_label,
         payment_method: "coupon"
       };
+      if (!isCheckoutOwner(token, premiumRecord.email)) return;
       savePremiumAccess(premiumRecord);
       let confirmedAccess = premiumRecord;
       try {
@@ -501,10 +516,12 @@ export function PremiumUpgradePanel({
       } catch {
         // The coupon response already confirms the grant. The next page load retries status.
       }
+      if (!isCheckoutOwner(token, confirmedAccess.email)) return;
       setPremiumAccessState(confirmedAccess);
       setCheckoutSuccess("Coupon applied. Premium access is active.");
       onUnlocked?.();
     } catch (error) {
+      if (!isCheckoutOwner(token, currentUser.email)) return;
       setCheckoutError(
         error instanceof Error
           ? error.message
