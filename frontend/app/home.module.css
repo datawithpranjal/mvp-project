@@ -12,7 +12,7 @@
 .intro h1 {font-size:clamp(52px,5.35vw,76px);letter-spacing:-.043em;font-weight:700;line-height:1.04;margin:22px 0}
 .intro h1 span,.heading a,.more a,.premium div:first-child a {color:var(--accent)}
 .lead {font-size:clamp(17px,1.42vw,20px);line-height:1.55;max-width:510px;color:var(--copy)}
-.actions,.more,.heading,.premium,.total,.founder {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.actions,.more,.heading,.premium,.total {display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .actions {margin:28px 0 12px}
 .primary,.secondary {display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:12px 20px;gap:14px;border-radius:10px;font-weight:700;font-size:15px}
 .primary {background:var(--accent);color:var(--bg-1)}
@@ -20,11 +20,8 @@
 .secondary {border:1px solid color-mix(in srgb,var(--text) 30%,transparent)}
 .secondary:hover,.switch button:hover {background:var(--soft)}
 .primary:hover {filter:brightness(1.09)}
-.account,.founder {font-size:14px;color:var(--muted)}
-.founder {margin-top:30px;max-width:max-content;flex-wrap:nowrap}
-.founder img {border-radius:50%;background:#8bd6ce;object-fit:cover;flex:none;width:52px;height:52px}
-.founder strong {display:block;color:var(--text);font-size:16px}
-.founder:hover strong,.heading a:hover,.more a:hover,.premium div:first-child a:hover {text-decoration:underline}
+.account {font-size:14px;color:var(--muted)}
+.heading a:hover,.more a:hover,.premium div:first-child a:hover {text-decoration:underline}
 .report {min-width:0;border-radius:20px;border:1px solid color-mix(in srgb,var(--accent) 27%,var(--line));padding:clamp(20px,2.2vw,32px);background:var(--panel);box-shadow:0 22px 58px #02061718}
 .meta,.heading,.premium,.total {justify-content:space-between}
 .meta span:last-child {color:var(--muted);letter-spacing:.03em}
@@ -77,8 +74,7 @@
   .intro h1 {margin:16px 0}
   .actions {margin:20px 0 10px;gap:8px}
   .actions a {width:100%;min-height:46px}
-  .account,.founder,.total {font-size:13px}
-  .founder {margin-top:20px}
+  .account,.total {font-size:13px}
   .report {padding:16px}
   .grid table,.grid th {font-size:clamp(11px,3.2vw,14px)}
   .grid :is(td,th) {padding:9px 2px}

@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { TrackedLink } from "../components/tracked-link";
 import { tdfMetadata } from "../lib/public-seo";
@@ -32,10 +31,6 @@ export default function HomePage() {
             </div>
             <p id="free-sql-account" className={styles.account}>Run the sample without signing in. Submit with a free account.</p>
             <HomeChallengeSummary />
-            <a href="https://www.youtube.com/channel/UCUTDd3ieNmKDtHu4VJAsNZA" className={styles.founder}>
-              <Image priority src="/pranjal.png" width={52} height={52} alt="" />
-              <span><strong>Built by Pranjal</strong>Senior Data Engineer · Data with Pranjal <span aria-hidden="true">↗</span></span>
-            </a>
           </div>
           <RevenuePreview />
         </section>
