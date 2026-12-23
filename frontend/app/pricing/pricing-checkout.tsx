@@ -30,6 +30,19 @@ function PlanLink({ plan, source, className, children, search }: PricingPlanLink
       event="premium_unlock_clicked"
       eventPayload={{ source }}
       className={className}
+      prefetch={false}
+      onNavigate={(event) => {
+        // Only the selection changes. Keep the mounted checkout and its access check.
+        const checkout = document.getElementById("unlock-premium");
+        if (!checkout) return;
+        event.preventDefault();
+        const href = checkoutHref(plan, window.location.search);
+        if (window.location.pathname + window.location.search + window.location.hash !== href) {
+          window.history.pushState(null, "", href);
+        }
+        checkout.focus({ preventScroll: true });
+        checkout.scrollIntoView({ block: "start" });
+      }}
     >
       {children}
     </TrackedLink>

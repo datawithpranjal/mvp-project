@@ -14,6 +14,7 @@ import {
 import {
   PREMIUM_ACCESS_UPDATED_EVENT,
   getPremiumAccess,
+  isAccessStorageChange,
   refreshPremiumAccessFromServer,
   type PremiumAccessRecord
 } from "../lib/premium-access";
@@ -49,6 +50,7 @@ export function SiteHeader() {
       setPremiumAccess(cachedPremiumAccess);
 
       const token = getAuthToken();
+      if (!token) lastPremiumStatusSyncToken.current = null;
       if (
         shouldRefreshPremium &&
         token &&
@@ -58,7 +60,7 @@ export function SiteHeader() {
         lastPremiumStatusSyncToken.current = token;
         refreshPremiumAccessFromServer(token)
           .then((serverPremiumAccess) => {
-            setPremiumAccess(serverPremiumAccess);
+            if (token === getAuthToken()) setPremiumAccess(serverPremiumAccess);
           })
           .catch(() => {
             // Keep navigation usable if premium status cannot be refreshed.
@@ -67,15 +69,18 @@ export function SiteHeader() {
     }
 
     const syncWithServer = () => syncState(true);
+    const onStorage = (event: StorageEvent) => {
+      if (isAccessStorageChange(event)) syncWithServer();
+    };
     const syncLocalOnly = () => syncState(false);
 
     syncWithServer();
-    window.addEventListener("storage", syncWithServer);
+    window.addEventListener("storage", onStorage);
     window.addEventListener(AUTH_UPDATED_EVENT, syncWithServer);
     window.addEventListener(PREMIUM_ACCESS_UPDATED_EVENT, syncLocalOnly);
 
     return () => {
-      window.removeEventListener("storage", syncWithServer);
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener(AUTH_UPDATED_EVENT, syncWithServer);
       window.removeEventListener(PREMIUM_ACCESS_UPDATED_EVENT, syncLocalOnly);
     };

@@ -331,7 +331,9 @@ export function submitManualPremiumPayment(
 
 export function getPremiumStatus(token: string): Promise<PremiumStatusResponse> {
   return apiFetch<PremiumStatusResponse>("/api/v1/premium/status", {
-    authToken: token
+    authToken: token,
+    cache: "no-store",
+    signal: typeof AbortSignal !== "undefined" ? AbortSignal.timeout?.(15000) : undefined
   });
 }
 

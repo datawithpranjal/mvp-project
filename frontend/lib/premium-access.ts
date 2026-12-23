@@ -1,5 +1,5 @@
 import { getPremiumStatus } from "./api";
-import { getCurrentUser } from "./auth";
+import { AUTH_STORAGE_KEY, getAuthToken, getCurrentUser } from "./auth";
 
 export type BillingInterval = "monthly" | "yearly";
 
@@ -16,6 +16,17 @@ export interface PremiumAccessRecord {
 
 const STORAGE_KEY = "data-engineering-scenario-playground-premium-access-v1";
 export const PREMIUM_ACCESS_UPDATED_EVENT = "premium-access-updated";
+
+export function isAccessStorageChange(event: StorageEvent): boolean {
+  return event.key === null || event.key === AUTH_STORAGE_KEY || event.key === STORAGE_KEY;
+}
+
+// Share only a pending read. Never reuse a settled decision, including a denial.
+let pending: {
+  token: string;
+  snapshot: string | null;
+  result: Promise<PremiumAccessRecord | null>;
+} | null = null;
 
 function canUseStorage(): boolean {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
@@ -93,6 +104,7 @@ export function hasPremiumAccess(): boolean {
 }
 
 export function savePremiumAccess(record: PremiumAccessRecord): void {
+  pending = null;
   if (!canUseStorage()) {
     return;
   }
@@ -102,6 +114,7 @@ export function savePremiumAccess(record: PremiumAccessRecord): void {
 }
 
 export function clearPremiumAccess(): void {
+  pending = null;
   if (!canUseStorage()) {
     return;
   }
@@ -110,21 +123,53 @@ export function clearPremiumAccess(): void {
   window.dispatchEvent(new Event(PREMIUM_ACCESS_UPDATED_EVENT));
 }
 
-export async function refreshPremiumAccessFromServer(
+export function refreshPremiumAccessFromServer(
   token: string
 ): Promise<PremiumAccessRecord | null> {
-  const status = await getPremiumStatus(token);
+  if (!token || token !== getAuthToken()) {
+    return Promise.reject(new Error("Session changed."));
+  }
+  let snapshot: string | null;
+  try {
+    snapshot = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return Promise.reject(new Error("Account storage is unavailable."));
+  }
+  if (pending?.token === token && pending.snapshot === snapshot) return pending.result;
+
+  const result = getPremiumStatus(token).then((status) => {
+    // A newer login, payment or cross-tab change wins over a late response.
+    if (pending?.result !== result || token !== getAuthToken() ||
+        window.localStorage.getItem(STORAGE_KEY) !== snapshot) {
+      throw new Error("Access changed during verification.");
+    }
+    return applyStatus(status);
+  }).finally(() => {
+    if (pending?.result === result) pending = null;
+  });
+  pending = { token, snapshot, result };
+  return result;
+}
+
+function applyStatus(status: Awaited<ReturnType<typeof getPremiumStatus>>): PremiumAccessRecord | null {
+  const user = getCurrentUser();
+  if (!user || !user.email || status.email?.trim().toLowerCase() !== user.email.trim().toLowerCase()) {
+    throw new Error("Unable to confirm this account.");
+  }
+  if (status.unlocked_premium === false) {
+    clearPremiumAccess();
+    return null;
+  }
   if (
-    !status.unlocked_premium ||
+    status.unlocked_premium !== true ||
     !status.plan_label ||
-    !status.billing_interval ||
+    (status.billing_interval !== "monthly" && status.billing_interval !== "yearly") ||
     typeof status.amount_inr !== "number" ||
     !status.payment_reference ||
     !status.granted_at ||
-    !status.expires_at
+    !status.expires_at || isExpired(status.expires_at)
   ) {
-    clearPremiumAccess();
-    return null;
+    throw new Error("Premium status is incomplete.");
   }
 
   const record: PremiumAccessRecord = {

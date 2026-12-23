@@ -15,6 +15,7 @@ import type { PremiumCouponQuote } from "../lib/types";
 import {
   PREMIUM_ACCESS_UPDATED_EVENT,
   getPremiumAccess,
+  isAccessStorageChange,
   refreshPremiumAccessFromServer,
   savePremiumAccess,
   type BillingInterval,
@@ -161,7 +162,9 @@ export function PremiumUpgradePanel({
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [checkoutSuccess, setCheckoutSuccess] = useState<string | null>(null);
   const [isRazorpayLoading, setIsRazorpayLoading] = useState(false);
-  const [isAccessLoading, setIsAccessLoading] = useState(true);
+  const [accessCheck, setAccessCheck] = useState<"checking" | "ready" | "failed">("checking");
+  const [retry, setRetry] = useState(0);
+  const checkedSession = useRef<string | null>(null);
   const couponRequest = useRef<symbol | null>(null);
   const orderRequest = useRef<symbol | null>(null);
 
@@ -175,10 +178,11 @@ export function PremiumUpgradePanel({
       couponRequest.current = null;
       orderRequest.current = null;
     };
-  }, [selectedPlan]);
+  }, [selectedPlan, currentUser?.id]);
 
   useEffect(() => {
     let isActive = true;
+    let revision = 0;
 
     function syncLocalState() {
       if (!isActive) return;
@@ -195,37 +199,49 @@ export function PremiumUpgradePanel({
       setPremiumAccessState(cachedPremiumAccess);
 
       const token = getAuthToken();
+      const check = ++revision;
+      checkedSession.current = null;
       if (!user || !token) {
-        setIsAccessLoading(false);
+        setAccessCheck("ready");
         return;
       }
 
-      setIsAccessLoading(true);
+      setAccessCheck("checking");
       refreshPremiumAccessFromServer(token)
-        .then((serverPremiumAccess) => {
-          if (!isActive) return;
-          setPremiumAccessState(serverPremiumAccess);
+        .then((serverAccess) => {
+          if (!isActive || revision !== check || token !== getAuthToken()) return;
+          checkedSession.current = token;
+          setPremiumAccessState(serverAccess);
+          setAccessCheck("ready");
         })
         .catch(() => {
-          // Preserve a valid local record when the status endpoint is temporarily unavailable.
-        })
-        .finally(() => {
-          if (isActive) setIsAccessLoading(false);
+          if (!isActive || revision !== check) return;
+          syncLocalState();
+          setAccessCheck("failed");
         });
     }
 
+    function onStorage(event: StorageEvent) {
+      if (isAccessStorageChange(event)) syncStateFromServer();
+    }
+
     syncStateFromServer();
-    window.addEventListener("storage", syncStateFromServer);
+    window.addEventListener("storage", onStorage);
     window.addEventListener(AUTH_UPDATED_EVENT, syncStateFromServer);
     window.addEventListener(PREMIUM_ACCESS_UPDATED_EVENT, syncLocalState);
 
     return () => {
       isActive = false;
-      window.removeEventListener("storage", syncStateFromServer);
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener(AUTH_UPDATED_EVENT, syncStateFromServer);
       window.removeEventListener(PREMIUM_ACCESS_UPDATED_EVENT, syncLocalState);
     };
-  }, []);
+  }, [retry]);
+
+  function canStartCheckout() {
+    return accessCheck === "ready" && !premiumAccess &&
+      checkedSession.current !== null && checkedSession.current === getAuthToken();
+  }
 
   const activePlan = useMemo(
     () => PRICING_PLANS.find((plan) => plan.id === selectedPlan) ?? PRICING_PLANS[0],
@@ -247,7 +263,7 @@ export function PremiumUpgradePanel({
   }
 
   async function applyCoupon() {
-    if (isRazorpayLoading || orderRequest.current) return;
+    if (!canStartCheckout() || isRazorpayLoading || orderRequest.current) return;
     const token = getAuthToken();
     const normalizedCode = couponCode.trim();
     if (!token) {
@@ -291,6 +307,7 @@ export function PremiumUpgradePanel({
   }
 
   async function handleRazorpayCheckout() {
+    if (!canStartCheckout()) return;
     if (!currentUser || isRazorpayLoading || orderRequest.current || couponRequest.current) {
       return;
     }
@@ -434,6 +451,7 @@ export function PremiumUpgradePanel({
   }
 
   async function handleFreeCouponUnlock() {
+    if (!canStartCheckout()) return;
     if (!currentUser || isRazorpayLoading || couponRequest.current) {
       return;
     }
@@ -497,24 +515,8 @@ export function PremiumUpgradePanel({
     }
   }
 
-  if (isAccessLoading) {
-    return (
-      <div
-        className="panel rounded-3xl border border-slate-700 bg-slate-950/35 p-6"
-        role="status"
-        aria-live="polite"
-      >
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
-          Account access
-        </p>
-        <h3 className="mt-3 text-xl font-semibold text-slate-50">
-          Checking your Premium status…
-        </h3>
-        <p className="mt-2 text-sm leading-6 text-slate-300">
-          We are confirming your access before showing checkout.
-        </p>
-      </div>
-    );
+  if (!currentUser && accessCheck === "checking") {
+    return <p role="status">{activePlan.label} · ₹{activePlan.amountInr}</p>;
   }
 
   if (!currentUser) {
@@ -528,7 +530,7 @@ export function PremiumUpgradePanel({
     );
   }
 
-  if (premiumAccess) {
+  if (premiumAccess && accessCheck !== "checking") {
     const isFreshActivation = Boolean(checkoutSuccess);
 
     return (
@@ -603,58 +605,89 @@ export function PremiumUpgradePanel({
     <div className="panel rounded-3xl p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-xl font-semibold text-slate-50">{title}</h3>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">{description}</p>
+          <h3 className="text-xl font-semibold text-slate-50" aria-live="polite">
+            {billingInterval ? <>{activePlan.label} · ₹{activePlan.amountInr}</> : title}
+          </h3>
+          {!billingInterval && <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">{description}</p>}
+          {accessCheck === "checking" && (
+            <p className="mt-2 text-sm text-slate-300" role="status">
+              Checking existing access. You can switch plans while you wait.
+            </p>
+          )}
+          {accessCheck === "failed" && (
+            <div className="mt-2 text-sm">
+              <p role="alert">We couldn’t confirm your access. Checkout is paused.</p>
+              <button
+                type="button"
+                className="mt-2 py-2 font-semibold text-teal-200 underline"
+                onClick={() => {
+                  setAccessCheck("checking");
+                  setRetry((attempt) => attempt + 1);
+                }}
+              >
+                Retry access check
+              </button>
+            </div>
+          )}
         </div>
-        <div className="rounded-2xl border border-slate-700 bg-slate-950/40 px-4 py-3 text-sm text-slate-300">
+        <div className="min-w-0 break-words rounded-2xl border border-slate-700 bg-slate-950/40 px-4 py-3 text-sm text-slate-300">
           Signed in as <span className="font-semibold text-slate-50">{currentUser.email}</span>
         </div>
       </div>
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
         <div className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className={billingInterval ? "grid grid-cols-2 gap-2" : "grid gap-4 md:grid-cols-2"}>
             {PRICING_PLANS.map((plan) => (
               <button
                 key={plan.id}
                 type="button"
                 onClick={() => choosePlan(plan.id)}
                 aria-pressed={selectedPlan === plan.id}
-                className={`rounded-3xl border p-5 text-left transition ${
+                className={`rounded-3xl border text-left transition ${billingInterval ? "p-3" : "p-5"} ${
                   selectedPlan === plan.id
                     ? "border-amber-300/50 bg-amber-300/10 shadow-glow"
                     : "border-slate-700 bg-slate-950/30 hover:border-amber-300/30"
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">
-                      {plan.label}
-                    </p>
-                    <div className="mt-3 flex flex-wrap items-end gap-3">
-                      <span className="text-3xl font-semibold text-slate-50">
-                        Rs {plan.amountInr}
-                      </span>
-                      <span className="pb-1 text-sm text-slate-400">{plan.cadenceLabel}</span>
+                {billingInterval ? (
+                  <span className="block text-center text-sm font-semibold text-slate-50">
+                    {plan.id === "monthly" ? "Monthly" : "Yearly"}
+                    <span className="block text-lg">₹{plan.amountInr}</span>
+                  </span>
+                ) : (
+                  <>
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">
+                          {plan.label}
+                        </p>
+                        <div className="mt-3 flex flex-wrap items-end gap-3">
+                          <span className="text-3xl font-semibold text-slate-50">
+                            Rs {plan.amountInr}
+                          </span>
+                          <span className="pb-1 text-sm text-slate-400">{plan.cadenceLabel}</span>
+                        </div>
+                        {plan.compareAtInr ? (
+                          <p className="mt-2 text-sm text-slate-500">
+                            <span className="line-through">Rs {plan.compareAtInr}</span> before launch
+                          </p>
+                        ) : null}
+                      </div>
+                      {plan.badge ? (
+                        <span className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-100">
+                          {plan.badge}
+                        </span>
+                      ) : null}
                     </div>
-                    {plan.compareAtInr ? (
-                      <p className="mt-2 text-sm text-slate-500">
-                        <span className="line-through">Rs {plan.compareAtInr}</span> before launch
-                      </p>
-                    ) : null}
-                  </div>
-                  {plan.badge ? (
-                    <span className="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-100">
-                      {plan.badge}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-4 text-sm leading-6 text-slate-300">{plan.summary}</p>
+                    <p className="mt-4 text-sm leading-6 text-slate-300">{plan.summary}</p>
+                  </>
+                )}
               </button>
             ))}
           </div>
 
-          <div className="rounded-3xl border border-slate-700 bg-slate-950/35 p-5">
+          <div className={`rounded-3xl border border-slate-700 bg-slate-950/35 p-5 ${billingInterval ? "hidden lg:block" : ""}`}>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
               What happens next
             </p>
@@ -666,130 +699,132 @@ export function PremiumUpgradePanel({
           </div>
         </div>
 
-        <div className="rounded-[2rem] border border-slate-700 bg-slate-950/40 p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">
-                Secure Checkout
-              </p>
-              <h4 className="mt-2 text-2xl font-semibold text-slate-50">{activePlan.label}</h4>
+        {accessCheck === "ready" && (
+          <div className="min-w-0 rounded-[2rem] border border-slate-700 bg-slate-950/40 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-400">
+                  Secure Checkout
+                </p>
+                <h4 className="mt-2 text-2xl font-semibold text-slate-50">{activePlan.label}</h4>
+              </div>
+              <span className="rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-100">
+                Razorpay + UPI
+              </span>
             </div>
-            <span className="rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-100">
-              Razorpay + UPI
-            </span>
-          </div>
 
-          <div className="mt-5 rounded-3xl border border-slate-700 bg-slate-950/35 p-4">
-            <label
-              htmlFor="premium-coupon-code"
-              className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400"
-            >
-              Have a coupon?
-            </label>
-            <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-              <input
-                id="premium-coupon-code"
-                type="text"
-                value={couponCode}
-                disabled={isRazorpayLoading}
-                onChange={(event) => {
-                  if (isRazorpayLoading || orderRequest.current) return;
-                  couponRequest.current = null;
-                  setIsApplyingCoupon(false);
-                  setCouponCode(event.target.value);
-                  setCouponQuote(null);
-                  setCouponError(null);
-                }}
-                placeholder="Enter coupon code"
-                autoComplete="off"
-                className="min-w-0 flex-1 rounded-2xl border border-slate-700 bg-slate-950/60 px-4 py-3 text-sm uppercase text-slate-100 outline-none transition focus:border-amber-300/40 disabled:opacity-60"
-              />
-              {couponQuote ? (
-                <button
-                  type="button"
-                  onClick={removeCoupon}
+            <div className="mt-5 rounded-3xl border border-slate-700 bg-slate-950/35 p-4">
+              <label
+                htmlFor="premium-coupon-code"
+                className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400"
+              >
+                Have a coupon?
+              </label>
+              <div className="mt-3 flex flex-col gap-3 sm:flex-row">
+                <input
+                  id="premium-coupon-code"
+                  type="text"
+                  value={couponCode}
                   disabled={isRazorpayLoading}
-                  className="rounded-full border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-rose-300/40 disabled:opacity-60"
-                >
-                  Remove
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={applyCoupon}
-                  disabled={isApplyingCoupon || isRazorpayLoading}
-                  className="rounded-full border border-amber-300/35 bg-amber-300/10 px-5 py-3 text-sm font-semibold text-amber-100 transition hover:bg-amber-300/20 disabled:cursor-wait disabled:opacity-60"
-                >
-                  {isApplyingCoupon ? "Applying..." : "Apply coupon"}
-                </button>
-              )}
-            </div>
-            {couponQuote ? (
-              <div className="mt-3 rounded-2xl border border-teal-300/20 bg-teal-300/10 px-4 py-3">
-                <p className="text-sm font-semibold text-teal-100">
-                  {couponQuote.discount_label} applied
-                </p>
-                <p className="mt-1 text-xs leading-5 text-teal-100/80">
-                  {couponQuote.coupon_description}
-                </p>
-              </div>
-            ) : null}
-            {couponError ? (
-              <p className="mt-3 text-sm text-rose-200">{couponError}</p>
-            ) : null}
-          </div>
-
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl border border-slate-700 bg-slate-950/50 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Payable</p>
-              <div className="mt-2 flex flex-wrap items-baseline gap-2">
-                <p className="text-xl font-semibold text-slate-50">Rs {payableAmount}</p>
+                  onChange={(event) => {
+                    if (isRazorpayLoading || orderRequest.current) return;
+                    couponRequest.current = null;
+                    setIsApplyingCoupon(false);
+                    setCouponCode(event.target.value);
+                    setCouponQuote(null);
+                    setCouponError(null);
+                  }}
+                  placeholder="Enter coupon code"
+                  autoComplete="off"
+                  className="min-w-0 flex-1 rounded-2xl border border-slate-700 bg-slate-950/60 px-4 py-3 text-sm uppercase text-slate-100 outline-none transition focus:border-amber-300/40 disabled:opacity-60"
+                />
                 {couponQuote ? (
-                  <p className="text-sm text-slate-500 line-through">
-                    Rs {couponQuote.original_amount_inr}
+                  <button
+                    type="button"
+                    onClick={removeCoupon}
+                    disabled={isRazorpayLoading}
+                    className="rounded-full border border-slate-700 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-rose-300/40 disabled:opacity-60"
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={applyCoupon}
+                    disabled={isApplyingCoupon || isRazorpayLoading}
+                    className="rounded-full border border-amber-300/35 bg-amber-300/10 px-5 py-3 text-sm font-semibold text-amber-100 transition hover:bg-amber-300/20 disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {isApplyingCoupon ? "Applying..." : "Apply coupon"}
+                  </button>
+                )}
+              </div>
+              {couponQuote ? (
+                <div className="mt-3 rounded-2xl border border-teal-300/20 bg-teal-300/10 px-4 py-3">
+                  <p className="text-sm font-semibold text-teal-100">
+                    {couponQuote.discount_label} applied
                   </p>
-                ) : null}
+                  <p className="mt-1 text-xs leading-5 text-teal-100/80">
+                    {couponQuote.coupon_description}
+                  </p>
+                </div>
+              ) : null}
+              {couponError ? (
+                <p className="mt-3 text-sm text-rose-200">{couponError}</p>
+              ) : null}
+            </div>
+
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-slate-700 bg-slate-950/50 px-4 py-4">
+                <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Payable</p>
+                <div className="mt-2 flex flex-wrap items-baseline gap-2">
+                  <p className="text-xl font-semibold text-slate-50">Rs {payableAmount}</p>
+                  {couponQuote ? (
+                    <p className="text-sm text-slate-500 line-through">
+                      Rs {couponQuote.original_amount_inr}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-700 bg-slate-950/50 px-4 py-4">
+                <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Activation</p>
+                <p className="mt-2 text-sm font-semibold text-slate-50">Instant after verification</p>
               </div>
             </div>
-            <div className="rounded-2xl border border-slate-700 bg-slate-950/50 px-4 py-4">
-              <p className="text-xs uppercase tracking-[0.18em] text-slate-500">Activation</p>
-              <p className="mt-2 text-sm font-semibold text-slate-50">Instant after verification</p>
-            </div>
+
+            <button
+              type="button"
+              onClick={payableAmount === 0 ? handleFreeCouponUnlock : handleRazorpayCheckout}
+              disabled={isRazorpayLoading || isApplyingCoupon}
+              className="mt-5 w-full rounded-full bg-teal-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-teal-200 disabled:cursor-not-allowed disabled:bg-teal-100"
+            >
+              {isRazorpayLoading
+                ? payableAmount === 0
+                  ? "Unlocking access..."
+                  : "Opening Razorpay..."
+                : payableAmount === 0
+                  ? "Unlock premium with coupon"
+                  : `Pay Rs ${payableAmount} securely`}
+            </button>
+
+            <p className="mt-3 text-center text-xs leading-5 text-slate-500">
+              Razorpay supports UPI, cards, wallets, and net banking. Premium access unlocks only
+              after the payment signature and amount are verified.
+            </p>
+
+            {checkoutError ? (
+              <div className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
+                {checkoutError}
+              </div>
+            ) : null}
+
+            {checkoutSuccess ? (
+              <div className="mt-4 rounded-2xl border border-teal-300/20 bg-teal-300/10 px-4 py-3 text-sm text-teal-100">
+                {checkoutSuccess}
+              </div>
+            ) : null}
+
           </div>
-
-          <button
-            type="button"
-            onClick={payableAmount === 0 ? handleFreeCouponUnlock : handleRazorpayCheckout}
-            disabled={isRazorpayLoading || isApplyingCoupon}
-            className="mt-5 w-full rounded-full bg-teal-300 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-teal-200 disabled:cursor-not-allowed disabled:bg-teal-100"
-          >
-            {isRazorpayLoading
-              ? payableAmount === 0
-                ? "Unlocking access..."
-                : "Opening Razorpay..."
-              : payableAmount === 0
-                ? "Unlock premium with coupon"
-                : `Pay Rs ${payableAmount} securely`}
-          </button>
-
-          <p className="mt-3 text-center text-xs leading-5 text-slate-500">
-            Razorpay supports UPI, cards, wallets, and net banking. Premium access unlocks only
-            after the payment signature and amount are verified.
-          </p>
-
-          {checkoutError ? (
-            <div className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-200">
-              {checkoutError}
-            </div>
-          ) : null}
-
-          {checkoutSuccess ? (
-            <div className="mt-4 rounded-2xl border border-teal-300/20 bg-teal-300/10 px-4 py-3 text-sm text-teal-100">
-              {checkoutSuccess}
-            </div>
-          ) : null}
-
-        </div>
+        )}
       </div>
     </div>
   );

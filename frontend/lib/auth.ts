@@ -12,6 +12,7 @@ interface StoredAuthSession {
 }
 
 const STORAGE_KEY = "data-engineering-scenario-playground-auth-session-v1";
+export { STORAGE_KEY as AUTH_STORAGE_KEY };
 export const AUTH_UPDATED_EVENT = "auth-updated";
 
 function canUseStorage(): boolean {
