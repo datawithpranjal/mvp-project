@@ -20,6 +20,7 @@ from app.services.coupon_service import (
     CouponValidationError,
 )
 from app.services.premium_access_service import PremiumAccessService, PremiumAccessServiceError
+from app.services.premium_status_service import get_session_premium_status
 from app.services.razorpay_recovery import RetryRecovery, apply_capture, order_tag, recover_capture
 from app.services.razorpay_service import (
     RazorpayAuthError,
@@ -94,16 +95,17 @@ def get_premium_status(
     authorization: Annotated[str | None, Header()] = None,
 ) -> dict[str, object]:
     try:
-        profile = auth_service.get_profile(bearer_token(authorization))
-        active_grant = premium_access_service.get_access(profile.email)
+        email, active_grant = get_session_premium_status(
+            auth_service, premium_access_service, bearer_token(authorization),
+        )
         if not active_grant:
             return {
                 "unlocked_premium": False,
-                "email": profile.email,
+                "email": email,
             }
         return {
             "unlocked_premium": True,
-            "email": profile.email,
+            "email": email,
             **_premium_grant_payload(active_grant),
         }
     except AuthServiceError as exc:
