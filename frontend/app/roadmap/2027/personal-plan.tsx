@@ -97,7 +97,7 @@ export function PersonalPlanBuilder({ onStart, onPlan, onLegacy, projectState, a
     {!state.committed && legacy && <aside className={styles.notice}><strong>Your earlier project plan is preserved.</strong><p>Project step {legacy.startWeek + 1} · {legacy.role}. It remains saved until you explicitly build a replacement. Old quiz choices are not used as skill ratings.</p><button onClick={() => onStart(legacy.background, legacy.startWeek)}>Open my earlier project step</button></aside>}
     {state.committed && screen !== "result" && <p className={styles.notice}>Editing a draft. Your saved study plan is unchanged until Apply. Cancel restores it.</p>}
     {screen === "goals" && <form onSubmit={e => { e.preventDefault(); if (!started.current) { started.current = true; studyPlanEvent("plan_start"); } commit({ ...state, screen: "ratings" }, true); }}>
-      <p>Choose your goal and available time. Next, rate your skills to get a study calendar, topics and real practice links.</p>
+      <p>Step 1 of 2. Next, rate 7 skills for your weekly practice plan.</p>
       <div className={styles.grid}>
         <label className={styles.field}>Background / experience<select value={input.background} onChange={e => edit({ background: Number(e.target.value) })}>{tracks.map(([name], i) => <option key={name} value={i}>{name}</option>)}</select></label>
         <label className={styles.field}>My goal<select value={input.goal} onChange={e => edit({ goal: Number(e.target.value) })}>{studyGoals.map((name, i) => <option key={name} value={i}>{name}</option>)}</select></label>
