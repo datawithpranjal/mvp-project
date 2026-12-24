@@ -6,23 +6,24 @@ import { tracks } from "../../../lib/roadmap-2027";
 import type { Roadmap2027State } from "../../../lib/roadmap-2027-state";
 import { roadmap2027Link } from "../../../lib/roadmap-2027-state";
 import { derivePersonalPlan, parsePersonalState, PERSONAL_PLAN_KEY, type PersonalPlan } from "../../../lib/roadmap-personal-plan";
-import { completeStudyInput, deriveStudyPlan, emptyStudyState, parseStudyState, ratingNames, studyDefinitions, studyGoals, studyHours, studySkills, studyTargets, STUDY_PLAN_KEY, type StudyInput, type StudyItem, type StudyPlan, type StudyState } from "../../../lib/roadmap-study-plan";
+import { completeStudyInput, deriveStudyPlan, emptyStudyState, ratingNames, studyDefinitions, studyGoals, studyHours, studySkills, studyTargets, type StudyInput, type StudyItem, type StudyPlan, type StudyState } from "../../../lib/roadmap-study-plan";
 import { studyPlanEvent } from "../../../lib/roadmap-study-events";
 import styles from "./personal-plan.module.css";
 import catalog from "../../../data/roadmap-study-catalog.json";
+import { createStudyReturnStorage, reconcileStudyReturn, type StudyVisit } from "../../../lib/roadmap-study-return";
 
 const topmate = "https://topmate.io/pranjal_patidar/2015371";
-let currentVisit: { state: StudyState; visit: boolean } | null = null;
-let previewVisit: { entry: string; url: string; state: StudyState; focus?: string } | null = null;
+let currentVisit: StudyVisit | null = null;
+let previewVisit: (StudyVisit & { entry: string; url: string; focus?: string }) | null = null;
 let projectReturn: { entry: string; url: string; progress: Roadmap2027State; open: boolean } | null = null;
 function clearReturn() { previewVisit = null; projectReturn = null; }
 export function takeStudyProjectReturn() { const result = projectReturn?.entry === window.history.state?.tdfRoadmap2027Entry && projectReturn?.url === window.location.href ? projectReturn : null; projectReturn = null; return result; }
-export function rememberPersonalPlanReturn(entry: string) { previewVisit = currentVisit?.visit ? { entry, url: window.location.href, state: currentVisit.state } : null; }
+export function rememberPersonalPlanReturn(entry: string) { previewVisit = currentVisit?.visit ? { ...currentVisit, entry, url: window.location.href } : null; }
 function rememberPracticeReturn(id: string, progress: Roadmap2027State, open: boolean) {
   const entry = window.crypto.randomUUID();
   window.history.replaceState({ ...window.history.state, tdfRoadmap2027Entry: entry }, "", window.location.href);
   projectReturn = { entry, url: window.location.href, progress: { ...progress, done: [...progress.done], last: [...progress.last] }, open };
-  if (currentVisit) previewVisit = { entry, url: window.location.href, state: currentVisit.state, focus: id };
+  if (currentVisit) previewVisit = { ...currentVisit, entry, url: window.location.href, focus: id };
 }
 
 function restoreMatchedStudyLink(id: string) {
@@ -67,7 +68,8 @@ export function StudyPlanPrint({ plan }: { plan: StudyPlan }) {
 }
 export function PersonalPlanBuilder({ onStart, onPlan, onLegacy, projectState, answerOpen }: { projectState: Roadmap2027State; answerOpen: boolean; onStart: (track: number, week: number) => void; onPlan: (plan: StudyPlan | null) => void; onLegacy: (plan: PersonalPlan | null) => void }) {
   const [state, setState] = useState<StudyState>(emptyStudyState);
-  const [storage, setStorage] = useState<"loading" | "device" | "visit">("loading");
+  const [storage, setStorage] = useState<"loading" | "device" | "visit" | "unreadable">("loading");
+  const storageGate = useRef(createStudyReturnStorage());
   const [legacy, setLegacy] = useState<PersonalPlan | null>(null);
   const [search, setSearch] = useState("");
   const heading = useRef<HTMLHeadingElement>(null), focusNext = useRef(false), started = useRef(false), readySent = useRef(false), pendingReady = useRef(false);
@@ -76,9 +78,12 @@ export function PersonalPlanBuilder({ onStart, onPlan, onLegacy, projectState, a
   const firstQuestion = plan ? plan.input.ratings.sql === "weak" ? catalog.introSql : plan.stages[0].questions.find(q => q.isFree)! : null;
   useEffect(() => {
     const returning = previewVisit?.entry === window.history.state?.tdfRoadmap2027Entry && previewVisit?.url === window.location.href ? previewVisit : null;
-    previewVisit = null; let next = emptyStudyState(), previous: PersonalPlan | null = null, visit = false;
-    try { next = returning?.state ?? parseStudyState(window.localStorage.getItem(STUDY_PLAN_KEY)); visit = Boolean(returning && currentVisit?.visit); const old = parsePersonalState(window.localStorage.getItem(PERSONAL_PLAN_KEY)); previous = old.committed ? derivePersonalPlan(old.committed) : null; } catch { next = returning?.state ?? next; visit = true; }
-    setState(next); setLegacy(previous); setStorage(visit ? "visit" : "device"); setSearch(window.location.search); currentVisit = { state: next, visit };
+    previewVisit = null; let previous: PersonalPlan | null = null;
+    const read = storageGate.current.read(returning?.baseline);
+    const { state: next, visit, storage: loadedStorage } = reconcileStudyReturn(read, returning);
+    // Legacy is independently read-only; its failure must not disable healthy v2.
+    try { const old = parsePersonalState(window.localStorage.getItem(PERSONAL_PLAN_KEY)); previous = old.committed ? derivePersonalPlan(old.committed) : null; } catch { /* Leave an unreadable legacy record untouched. */ }
+    setState(next); setLegacy(previous); setStorage(loadedStorage); setSearch(window.location.search); currentVisit = { state: next, visit, baseline: storageGate.current.baseline };
     onPlan(next.committed ? deriveStudyPlan(next.committed) : null); onLegacy(next.committed ? null : previous);
     const stopRestoring = returning?.focus ? restoreMatchedStudyLink(returning.focus) : () => {};
     window.addEventListener("pagehide", clearReturn); return () => { stopRestoring(); window.removeEventListener("pagehide", clearReturn); };
@@ -86,9 +91,11 @@ export function PersonalPlanBuilder({ onStart, onPlan, onLegacy, projectState, a
   useEffect(() => { if (focusNext.current) { focusNext.current = false; heading.current?.focus({ preventScroll: true }); heading.current?.scrollIntoView({ block: "start" }); } if (screen === "result" && pendingReady.current && !readySent.current) { readySent.current = true; studyPlanEvent("plan_ready"); } pendingReady.current = false; }, [screen]);
   function commit(next: StudyState, focus = false) {
     focusNext.current = focus; setState(next); onPlan(next.committed ? deriveStudyPlan(next.committed) : null); onLegacy(next.committed ? null : legacy);
-    try { window.localStorage.setItem(STUDY_PLAN_KEY, JSON.stringify(next)); setStorage("device"); currentVisit = { state: next, visit: false }; } catch { setStorage("visit"); currentVisit = { state: next, visit: true }; }
+    const persisted = storageGate.current.write(JSON.stringify(next));
+    setStorage(!storageGate.current.readable ? "unreadable" : persisted ? "device" : "visit");
+    currentVisit = { state: next, visit: !persisted, baseline: storageGate.current.baseline };
   }
-  function reset() { const next = emptyStudyState(); setState(next); onPlan(null); onLegacy(legacy); focusNext.current = true; try { window.localStorage.removeItem(STUDY_PLAN_KEY); setStorage("device"); currentVisit = { state: next, visit: false }; } catch { setStorage("visit"); currentVisit = { state: next, visit: true }; } }
+  function reset() { const next = emptyStudyState(); setState(next); onPlan(null); onLegacy(legacy); focusNext.current = true; const persisted = storageGate.current.remove(); setStorage(!storageGate.current.readable ? "unreadable" : persisted ? "device" : "visit"); currentVisit = { state: next, visit: !persisted, baseline: storageGate.current.baseline }; }
   function manual() { document.getElementById("manual-plan")?.focus(); document.getElementById("manual-plan")?.scrollIntoView({ block: "start" }); }
   function edit(values: Partial<StudyInput>) { commit({ ...state, input: { ...input, ...values } }); }
   return <section className={styles.card} aria-labelledby="personal-plan-title">
@@ -126,6 +133,6 @@ export function PersonalPlanBuilder({ onStart, onPlan, onLegacy, projectState, a
       <div className={styles.actions}><button onClick={() => commit({ ...state, input: { ...state.committed!, ratings: { ...state.committed!.ratings } }, screen: "goals" }, true)}>Edit my study plan</button><StudyDownload kind="pdf" /></div>
     </>}
     <div className={styles.actions}>{state.committed && screen !== "result" && <button onClick={() => commit({ ...state, input: { ...state.committed!, ratings: { ...state.committed!.ratings } }, screen: "result" }, true)}>Cancel — keep saved plan</button>}<button onClick={manual}>Use or resume the eight-week project ↓</button><button onClick={reset}>Reset study plan only</button></div>
-    <p className={styles.muted} role="status">{storage === "loading" ? "Checking browser storage…" : storage === "visit" ? "Storage is unavailable. Keep this tab open and use email sign-in to save a PDF." : "Saved only in this browser on this site."} Ratings, goals and background stay local. Reset leaves the old plan and project checklists intact. Opening a question is not completion.</p>
+    <p className={styles.muted} role="status">{storage === "loading" ? "Checking browser storage…" : storage === "unreadable" ? "This visit only. We couldn’t load your saved progress. Changes here won’t replace it." : storage === "visit" ? "Storage is unavailable. Keep this tab open and use email sign-in to save a PDF." : "Saved only in this browser on this site."} Ratings, goals and background stay local. Reset leaves the old plan and project checklists intact. Opening a question is not completion.</p>
   </section>;
 }

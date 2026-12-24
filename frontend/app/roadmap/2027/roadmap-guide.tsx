@@ -11,6 +11,7 @@ import { PersonalPlanBuilder, rememberPersonalPlanReturn, StudyPlanPrint, takeSt
 import { personalPlanEvent } from "../../../lib/roadmap-personal-events";
 import type { PersonalPlan } from "../../../lib/roadmap-personal-plan";
 import type { StudyPlan } from "../../../lib/roadmap-study-plan";
+import { createRoadmapStorageGate } from "../../../lib/roadmap-storage";
 
 const finalEvidence = [
   "A runnable repository and one honest résumé bullet identifying this as a personal project.",
@@ -65,7 +66,8 @@ function rememberPreviewReturn(open: boolean, progress: Roadmap2027State) {
 
 export function RoadmapGuide() {
   const [state, setState] = useState<Roadmap2027State>(() => parseRoadmap2027State(null));
-  const [saved, setSaved] = useState<"loading" | "device" | "visit">("loading");
+  const [saved, setSaved] = useState<"loading" | "device" | "visit" | "unreadable">("loading");
+  const storage = useRef(createRoadmapStorageGate(ROADMAP_2027_KEY));
   const [search, setSearch] = useState("");
   const [origin, setOrigin] = useState("https://thedatafoundry.in");
   const [round, setRound] = useState(0);
@@ -86,11 +88,10 @@ export function RoadmapGuide() {
     const returning = takePreviewReturn();
     const studyReturning = takeStudyProjectReturn();
     let loaded = parseRoadmap2027State(null);
-    let canRead = true;
-    try {
-      loaded = parseRoadmap2027State(window.localStorage.getItem(ROADMAP_2027_KEY));
-    } catch {
-      canRead = false;
+    const read = storage.current.read();
+    if (read.ok) {
+      loaded = parseRoadmap2027State(read.raw);
+    } else {
       // Keep visit-only ticks on this matched round trip; readable storage is
       // always authoritative, including edits made in another tab while away.
       const fallback = returning ?? studyReturning;
@@ -110,12 +111,8 @@ export function RoadmapGuide() {
     }
     if (studyReturning && loaded.track === studyReturning.progress.track && loaded.last[loaded.track] === 0) setShowWeekOneAnswer(studyReturning.open);
     setState(loaded);
-    try {
-      window.localStorage.setItem(ROADMAP_2027_KEY, JSON.stringify(loaded));
-      setSaved(canRead ? "device" : "visit");
-    } catch {
-      setSaved("visit");
-    }
+    const persisted = storage.current.write(JSON.stringify(loaded));
+    setSaved(!read.ok ? "unreadable" : persisted ? "device" : "visit");
     return () => {
       const departure = previewReturn;
       if (!departure) return;
@@ -169,12 +166,8 @@ export function RoadmapGuide() {
 
   function commit(next: Roadmap2027State) {
     setState(next);
-    try {
-      window.localStorage.setItem(ROADMAP_2027_KEY, JSON.stringify(next));
-      setSaved("device");
-    } catch {
-      setSaved("visit");
-    }
+    const persisted = storage.current.write(JSON.stringify(next));
+    setSaved(!storage.current.readable ? "unreadable" : persisted ? "device" : "visit");
   }
 
   function go(nextWeek: number) {
@@ -267,7 +260,7 @@ export function RoadmapGuide() {
           <p className={styles.eyebrow}>YOUR 8-WEEK PLAN · LOCAL PROJECT</p><h2 id="plan-title">Choose where you’re starting.</h2>
           <div className={styles.tracks} role="group" aria-label="Choose your background">{tracks.map(([name], i) => <button key={name} aria-pressed={track === i} onClick={() => chooseTrack(i)}>{name}</button>)}</div>
           <p>{tracks[track][1]}</p>
-          <div className={styles.saveNotice} role="status"><strong>{saved === "loading" ? "Checking browser storage…" : saved === "device" ? "Saved in this browser" : "This visit only"}</strong><span>{saved === "visit" ? "Browser storage is unavailable. Keep this tab open and use email sign-in to print your plan." : "Each path keeps its own checklist and last week on this device."} Your checkmarks are self-review, separate from TDF lab results and account history.</span></div>
+          <div className={styles.saveNotice} role="status"><strong>{saved === "loading" ? "Checking browser storage…" : saved === "device" ? "Saved in this browser" : "This visit only"}</strong><span>{saved === "unreadable" ? "We couldn’t load your saved progress. Changes here won’t replace it." : saved === "visit" ? "Browser storage is unavailable. Keep this tab open and use email sign-in to print your plan." : "Each path keeps its own checklist and last week on this device."} Your checkmarks are self-review, separate from TDF lab results and account history.</span></div>
           <div className={styles.board}>
             <aside className={styles.weekList} aria-label="Project weeks"><p aria-live="polite"><strong>{total} / 24 tasks checked</strong></p>
               <nav aria-label="Choose a project week">{weeks.map((w, i) => <button key={w[1]} aria-current={week === i ? "step" : undefined} onClick={() => go(i)}><span>{String(i + 1).padStart(2, "0")}</span>{w[1]}<small>{count(i)}/3</small></button>)}</nav>
