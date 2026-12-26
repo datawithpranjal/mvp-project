@@ -62,6 +62,7 @@ import { getPracticeStatus, PracticeStatusBadge } from "../practice-status-badge
 import { TrackedLink } from "../tracked-link";
 
 const SQL_LATEST_ORDER_TASK = "Return one latest order per customer. Choose the newest order_date. If dates tie, choose the highest order_id. Return customer_id, order_id, order_date and amount.";
+const SQL_DEPARTMENT_AVERAGE_TASK = "Find employees who earn more than the average salary in their own department. Leave out anyone earning exactly that average. Return one row per qualifying employee with emp_id, emp_name, department and salary.";
 
 interface PythonTestResult {
   name: string;
@@ -998,6 +999,8 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
   }
 
   const answer = answers[selectedLab.slug] ?? selectedLab.starterCode;
+  const isSqlDepartmentAverage = selectedLab.track === "sql" && selectedLab.isFree &&
+    selectedLab.id === "sql-coding-012" && selectedLab.slug === "sql-coding-12-employees-earning-above-department-average";
   const isPythonIntro = isPythonIntroLab(selectedLab);
   const introRunningLabel = pythonPhase?.slug === selectedLab.slug && pythonPhase.phase === "preparing"
     ? "Preparing Python..." : "Checking your code...";
@@ -1563,7 +1566,7 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
             {referenceTab === "task" ? <>
               <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Business context</p><p className="mt-2 text-sm leading-6 text-slate-300">{selectedLab.businessContext}</p></div>
               <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Problem</p><p className="mt-2 text-sm leading-6 text-slate-200">{selectedLab.problemStatement}</p></div>
-              <div className="rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-100">Your task</p><p className="mt-2 text-sm font-semibold leading-6 text-amber-50">{selectedLab.slug === "sql-coding-04-latest-order-per-customer" ? SQL_LATEST_ORDER_TASK : selectedLab.studentTask}</p></div>
+              <div className="rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-100">Your task</p><p className="mt-2 text-sm font-semibold leading-6 text-amber-50">{selectedLab.slug === "sql-coding-04-latest-order-per-customer" ? SQL_LATEST_ORDER_TASK : isSqlDepartmentAverage ? SQL_DEPARTMENT_AVERAGE_TASK : selectedLab.studentTask}</p></div>
               {selectedLab.expectedOutcome ? <div className="rounded-2xl border border-teal-300/20 bg-teal-300/10 p-4"><p className="text-xs font-semibold uppercase tracking-[0.18em] text-teal-100">Outcome contract</p><p className="mt-2 whitespace-pre-line text-sm leading-6 text-teal-50">{selectedLab.expectedOutcome}</p></div> : null}
               {selectedLab.practiceGuidance ? <details className="rounded-2xl border border-slate-800 p-4"><summary className="cursor-pointer text-sm font-semibold text-teal-100">SQL & output details</summary><ul className="mt-3 space-y-3 text-sm leading-6 text-slate-300">{selectedLab.practiceGuidance.contract.map((item) => <li key={item}>{item}</li>)}</ul></details> : null}
             </> : null}
@@ -1610,6 +1613,8 @@ export function BrowserCodingLab({ track }: { track: CodingLabTrack }) {
                 <p className="mt-2 text-sm text-slate-400">
                   {selectedLab.slug === "sql-coding-04-latest-order-per-customer"
                     ? SQL_LATEST_ORDER_TASK
+                    : isSqlDepartmentAverage
+                    ? SQL_DEPARTMENT_AVERAGE_TASK
                     : isSqlSalaryEntry(selectedLab)
                     ? selectedLab.studentTask
                     : isPythonIntro
